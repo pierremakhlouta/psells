@@ -538,6 +538,30 @@ def run_remove_refused(tmp_path, refused, *names):
     return run_remove(tmp_path, *names, path=f"{bin_dir}:{os.environ['PATH']}")
 
 
+def test_no_test_reaches_the_real_leftovers_list(offsite_leftovers):
+    real = os.path.expanduser("~/PSells-Backups/offsite-leftovers.txt")
+
+    assert os.environ["PSELLS_OFFSITE_LEFTOVERS"] == str(offsite_leftovers)
+    assert os.path.realpath(offsite_leftovers) != os.path.realpath(real)
+
+
+def test_the_photos_clean_up_keeps_to_the_tests_own_list(photo_backup,
+                                                         offsite_leftovers):
+    # The test that deleted the real list: it ran this path with the real
+    # default.
+    offsite_leftovers.write_text("psells-2026-08-01_090000.tar.age\n")
+    photo_backup.photo("a.jpg")
+    photo_backup.run("2026-08-01_090000")
+    old = photo_backup.archives / "photos-2026-08-01_090000.tar"
+    os.utime(old, (0, 0))
+    photo_backup.photo("b.jpg")
+
+    result = photo_backup.run("2026-10-10_090000")
+
+    assert result.returncode == 0, result.stderr
+    assert not offsite_leftovers.exists()
+
+
 def test_a_copy_it_is_refused_is_left_on_a_list_not_a_failure(tmp_path):
     offsite = tmp_path / "icloud"
     offsite.mkdir()

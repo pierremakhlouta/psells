@@ -17,6 +17,23 @@ from analytics import etl
 from helpers import add_product, add_sale
 
 
+class Unclosed:
+    """The test's connection as the page gets it: the page closes what
+    warehouse.connect gave it, and this close leaves the test's own open.
+    A wrapper, not a patch of db.close, which once outlived the fixture's
+    undo and left db never closed when fixtures tore down in another order
+    (27 November 2026)."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+    def close(self):
+        pass
+
+
 @pytest.fixture
 def built(db, monkeypatch):
     """The warehouse built from invented records, and the page pointed at it."""
@@ -34,9 +51,7 @@ def built(db, monkeypatch):
     data = etl.extract(db)
     etl.load(db, etl.transform(data), data["totals"],
              datetime(2026, 10, 8, 14, 5, tzinfo=timezone.utc))
-    # The page closes what connect gave it; the test's connection stays open.
-    monkeypatch.setattr(db, "close", lambda: None)
-    monkeypatch.setattr(warehouse, "connect", lambda: db)
+    monkeypatch.setattr(warehouse, "connect", lambda: Unclosed(db))
     return db
 
 
@@ -171,8 +186,7 @@ def test_a_warehouse_that_does_not_answer_is_a_503(client, monkeypatch):
 
 def test_a_warehouse_not_built_yet_is_a_503_with_a_sentence(client, db, monkeypatch):
     # The test database has the business tables and no views at all.
-    monkeypatch.setattr(db, "close", lambda: None)
-    monkeypatch.setattr(warehouse, "connect", lambda: db)
+    monkeypatch.setattr(warehouse, "connect", lambda: Unclosed(db))
 
     status, html = page(client)
     assert status == 503

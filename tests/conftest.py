@@ -29,6 +29,25 @@ TEST_CATEGORIES = ["Accessories", "Bags", "Glasses", "Hats", "Hoodies", "Shoes",
                    "apples"]
 
 
+@pytest.fixture(autouse=True)
+def offsite_leftovers(tmp_path):
+    """Point offsite-backup.sh's list of copies left for a run by hand at
+    this test's own folder, for every test and every script a test starts.
+
+    Without it, a test that ran the photos' clean-up read the real
+    ~/PSells-Backups/offsite-leftovers.txt, removed its names from the
+    test's own folder and deleted the list, so the Mac forgot three expired
+    iCloud copies (found 27 November 2026)."""
+    path = tmp_path / "offsite-leftovers.txt"
+    before = os.environ.get("PSELLS_OFFSITE_LEFTOVERS")
+    os.environ["PSELLS_OFFSITE_LEFTOVERS"] = str(path)
+    yield path
+    if before is None:
+        del os.environ["PSELLS_OFFSITE_LEFTOVERS"]
+    else:
+        os.environ["PSELLS_OFFSITE_LEFTOVERS"] = before
+
+
 @pytest.fixture(scope="session", autouse=True)
 def postgres_schema():
     """Build the PostgreSQL schema once, before the first test runs.
