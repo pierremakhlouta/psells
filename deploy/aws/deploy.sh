@@ -232,6 +232,35 @@ else
     new_certificate=yes
 fi
 
+echo "== migrations"
+# Before the new app starts, so a push never runs code ahead of its database.
+# A database made from this checkout's schema.sql already has every
+# migration, and an empty one is built from schema.sql further down; only a
+# database made before a migration needs it. Each is applied once: its probe
+# asks whether what it makes is already there, and the file runs in one
+# transaction that stops at the first error, so a failure leaves the database
+# exactly as it was and stops the deploy with the old app still running.
+# Every migration from 0006 on must be listed here; tests/test_deploy.py
+# fails when one is not. Each must also leave the database fit for the app
+# still running, as adding a column with a default or a table does.
+if [ -z "${POSTGRES_HOST:-}" ]; then
+    # The database container, started alone; the old app keeps running.
+    compose up -d --wait db
+fi
+migrate() {
+    local file=$1 probe=$2
+    [ "$(live psql -tA -c "SELECT to_regclass('public.products') IS NOT NULL")" = t ] ||
+        return 0
+    if [ "$(live psql -tA -c "$probe")" = t ]; then
+        echo "already applied: migrations/$file"
+        return 0
+    fi
+    live psql -q -v ON_ERROR_STOP=1 --single-transaction < "migrations/$file" ||
+        fail "migrations/$file did not apply; nothing of it was kept, and the old app is still running"
+    echo "applied migrations/$file"
+}
+migrate 0006_website.sql "SELECT to_regclass('public.website_sync_status') IS NOT NULL"
+
 echo "== stack"
 # Pulls the image if the server does not have it yet; builds nothing.
 compose up -d --wait

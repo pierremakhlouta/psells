@@ -703,3 +703,116 @@ def test_a_deploy_removes_the_images_no_container_uses_once_it_has_succeeded():
     # Images only: never a volume, where the records are.
     assert "volume prune" not in text and "system prune" not in text
     assert "--volumes" not in text
+
+
+# Migrations ------------------------------------------------------------------
+#
+# The demo deploys on every push. A database made before a migration has to
+# get it before the new app starts, or the app would run ahead of its tables.
+
+def deploy_text():
+    with open(SCRIPT) as script:
+        return script.read()
+
+
+def migrations_block():
+    text = deploy_text()
+    return text[text.index('echo "== migrations"'):text.index('echo "== stack"')]
+
+
+def test_migrations_are_applied_before_the_new_app_starts():
+    text = deploy_text()
+
+    assert (text.index('echo "== migrations"') < text.index('echo "== stack"')
+            < text.index("compose up -d --wait\n"))
+    block = migrations_block()
+    # Only the database container, started alone; RDS needs no starting.
+    assert 'if [ -z "${POSTGRES_HOST:-}" ]; then\n    # The database container' in block
+    assert "compose up -d --wait db\n" in block
+    assert ('live psql -q -v ON_ERROR_STOP=1 --single-transaction < '
+            '"migrations/$file"') in block
+
+
+def test_every_migration_from_0006_on_is_applied_by_deploy():
+    listed = re.findall(r"^migrate (\S+) ", migrations_block(), re.M)
+    later = sorted(name for name in os.listdir(os.path.join(psells.PROJECT_DIR,
+                                                            "migrations"))
+                   if name >= "0006")
+
+    assert listed == later
+
+
+def run_migrate(tmp_path, tables, applied, psql_fails=False):
+    """deploy.sh's migrate function alone, in bash, against a stand-in live
+    that answers the two questions as told and records what it is given."""
+    text = deploy_text()
+    function = text[text.index("migrate() {"):text.index("\n}\n", text.index("migrate() {")) + 3]
+    calls = tmp_path / "calls"
+    (tmp_path / "migrations").mkdir()
+    (tmp_path / "migrations" / "0006_website.sql").write_text("-- the migration\n")
+    script = f"""
+set -euo pipefail
+fail() {{ echo "FAILED: $1"; exit 1; }}
+live() {{
+    echo "live $*" >> "{calls}"
+    case "$*" in
+        *"public.products"*) echo {'t' if tables else 'f'} ;;
+        *-tA*) echo {'t' if applied else 'f'} ;;
+        *) cat >> "{calls}"; return {1 if psql_fails else 0} ;;
+    esac
+}}
+{function}
+migrate 0006_website.sql "SELECT to_regclass('public.website_sync_status') IS NOT NULL"
+"""
+    result = subprocess.run(["bash", "-c", script], cwd=tmp_path,
+                            capture_output=True, text=True)
+    return result, calls.read_text() if calls.exists() else ""
+
+
+def test_a_database_without_tables_is_left_for_schema_sql(tmp_path):
+    result, calls = run_migrate(tmp_path, tables=False, applied=False)
+
+    assert result.returncode == 0
+    assert "--single-transaction" not in calls
+
+
+def test_a_migration_already_applied_is_not_applied_again(tmp_path):
+    result, calls = run_migrate(tmp_path, tables=True, applied=True)
+
+    assert result.returncode == 0
+    assert "already applied: migrations/0006_website.sql" in result.stdout
+    assert "--single-transaction" not in calls
+
+
+def test_a_missing_migration_is_applied_in_one_transaction(tmp_path):
+    result, calls = run_migrate(tmp_path, tables=True, applied=False)
+
+    assert result.returncode == 0
+    assert "live psql -q -v ON_ERROR_STOP=1 --single-transaction" in calls
+    assert "-- the migration" in calls
+    assert "applied migrations/0006_website.sql" in result.stdout
+
+
+def test_a_migration_that_fails_stops_the_deploy(tmp_path):
+    result, _ = run_migrate(tmp_path, tables=True, applied=False,
+                            psql_fails=True)
+
+    assert result.returncode == 1
+    assert "FAILED: migrations/0006_website.sql did not apply" in result.stdout
+
+
+def test_the_website_probe_tells_a_database_before_0006_from_one_after(db):
+    probe = re.search(r'^migrate 0006_website\.sql "(.+)"$', migrations_block(),
+                      re.M).group(1)
+    with open(os.path.join(psells.PROJECT_DIR, "schema.sql")) as source:
+        schema = source.read()
+
+    db.execute("CREATE SCHEMA before_0006")
+    db.execute("SET LOCAL search_path TO before_0006")
+    db.execute(schema.split("-- Website ---")[0])
+    db.execute("SET LOCAL search_path TO public")
+
+    assert db.execute(probe.replace("public.", "before_0006.")).fetchone()[
+        "?column?"] is False
+    # The test database is schema.sql whole, so it has it.
+    assert db.execute(probe).fetchone()["?column?"] is True
