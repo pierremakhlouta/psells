@@ -716,6 +716,57 @@ def home_summary(connection):
     }
 
 
+# The website sync tries at least every 15 minutes, its heartbeat; a last
+# try older than this means it has stopped: the Mac asleep, Docker down, or
+# the service not running.
+WEBSITE_SYNC_STALE_SECONDS = 20 * 60
+
+
+def _ago(seconds):
+    if seconds < 60:
+        return "just now"
+    if seconds < 60 * 60:
+        return f"{seconds // 60} min ago"
+    if seconds < 48 * 60 * 60:
+        return f"{seconds // 3600} h ago"
+    return f"{seconds // 86400} days ago"
+
+
+def website_sync_status(connection):
+    """The Home page's line about the website sync, as {"text", "problem"}.
+
+    From website_sync_status, the row website.py writes after every try:
+    when it last tried and how that went, the site's error if it failed,
+    and the items it left out if any. Times are how long ago, by the
+    database's clock, so no time zone is involved. problem is true for a
+    failure, and for a sync that has not tried for longer than its
+    heartbeat allows, which is how a stopped sync shows.
+    """
+    row = connection.execute(
+        "SELECT result, message, item_count, "
+        "floor(extract(epoch FROM now() - attempted_at))::integer AS tried, "
+        "floor(extract(epoch FROM now() - applied_at))::integer AS applied "
+        "FROM website_sync_status").fetchone()
+    if row is None:
+        return {"text": "Website: the sync has not run yet.", "problem": False}
+
+    message = row["message"].strip()
+    detail = f" {message[:1].upper()}{message[1:]}." if message else ""
+    if row["result"] == "applied":
+        count = row["item_count"] or 0
+        text = (f"Website: applied {_ago(row['tried'])}, "
+                f"{count} item{'' if count == 1 else 's'}.{detail}")
+    else:
+        text = f"Website: failed {_ago(row['tried'])}: {message or 'no reason given'}."
+        if row["applied"] is not None:
+            text += f" Last applied {_ago(row['applied'])}."
+
+    stale = row["tried"] > WEBSITE_SYNC_STALE_SECONDS
+    if stale:
+        text += " The sync seems to have stopped: it tries every 15 minutes."
+    return {"text": text, "problem": row["result"] != "applied" or stale}
+
+
 def price_drop_minimum_room_cents():
     """The least room, in cents, worth showing on the price drops page, or
     None when the config file sets none, so every item with any room shows.

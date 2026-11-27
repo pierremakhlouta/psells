@@ -2910,6 +2910,100 @@ def test_the_home_figures_are_home_summarys(client, db):
     assert shown["Profit"] == psells.format_cents(summary["month"]["profit_cents"])
 
 
+# The website sync's line ----------------------------------------------------------
+
+def sync_row(db, result, minutes_ago, message="", item_count=None,
+             applied_minutes_ago=None):
+    """The status row as website.py leaves it, its times this long ago by
+    the database's clock."""
+    db.execute(
+        "INSERT INTO website_sync_status "
+        "(attempted_at, applied_at, result, message, item_count) VALUES "
+        "(now() - make_interval(mins => %s), "
+        "now() - make_interval(mins => %s), %s, %s, %s)",
+        (minutes_ago, applied_minutes_ago, result, message, item_count))
+
+
+def website_line(page):
+    found = re.search(r'<p class="(lead|form-error)" role="status">(.*?)</p>',
+                      page, re.S)
+    return found and (found.group(1), " ".join(found.group(2).split()))
+
+
+def test_home_says_the_sync_has_not_run_before_it_has(client, db):
+    assert website_line(client.get("/home").text) == (
+        "lead", "Website: the sync has not run yet.")
+
+
+@pytest.mark.parametrize("row, expected", [
+    ({"result": "applied", "minutes_ago": 3, "item_count": 2,
+      "applied_minutes_ago": 3},
+     ("lead", "Website: applied 3 min ago, 2 items.")),
+    ({"result": "applied", "minutes_ago": 0, "item_count": 1,
+      "applied_minutes_ago": 0},
+     ("lead", "Website: applied just now, 1 item.")),
+    ({"result": "applied", "minutes_ago": 1, "item_count": 5,
+      "applied_minutes_ago": 1,
+      "message": "left out #42: name over 120 characters"},
+     ("lead", "Website: applied 1 min ago, 5 items. "
+              "Left out #42: name over 120 characters.")),
+    ({"result": "failed", "minutes_ago": 2, "message": "401 unauthorized",
+      "applied_minutes_ago": 125},
+     ("form-error", "Website: failed 2 min ago: 401 unauthorized. "
+                    "Last applied 2 h ago.")),
+    ({"result": "failed", "minutes_ago": 4,
+      "message": "no answer from the site"},
+     ("form-error", "Website: failed 4 min ago: no answer from the site.")),
+    # Applied, but nothing since: the sync has stopped.
+    ({"result": "applied", "minutes_ago": 21, "item_count": 2,
+      "applied_minutes_ago": 21},
+     ("form-error", "Website: applied 21 min ago, 2 items. The sync seems "
+                    "to have stopped: it tries every 15 minutes.")),
+    ({"result": "applied", "minutes_ago": 3 * 24 * 60, "item_count": 2,
+      "applied_minutes_ago": 3 * 24 * 60},
+     ("form-error", "Website: applied 3 days ago, 2 items. The sync seems "
+                    "to have stopped: it tries every 15 minutes.")),
+])
+def test_home_shows_how_the_last_sync_went(client, db, row, expected):
+    sync_row(db, **row)
+
+    assert website_line(client.get("/home").text) == expected
+
+
+def test_the_home_line_is_website_sync_status(client, db):
+    sync_row(db, "failed", 2, "400 invalid_snapshot: items[0].name must be "
+             "one line", applied_minutes_ago=30)
+
+    status = psells.website_sync_status(db)
+
+    assert website_line(client.get("/home").text) == (
+        "form-error" if status["problem"] else "lead", status["text"])
+
+
+def test_what_the_site_said_is_shown_as_text_never_markup(client, db):
+    sync_row(db, "failed", 1, "400 invalid_snapshot: items[0].name <b>x</b>")
+
+    page = client.get("/home").text
+
+    assert "<b>x</b>" not in page
+    assert "&lt;b&gt;x&lt;/b&gt;" in page
+
+
+def test_the_demo_shows_no_website_line(client, db, monkeypatch):
+    monkeypatch.setattr(web, "is_demo", lambda: True)
+    sync_row(db, "applied", 1, item_count=1, applied_minutes_ago=1)
+
+    assert website_line(client.get("/home").text) is None
+
+
+@pytest.mark.parametrize("seconds, expected", [
+    (0, "just now"), (59, "just now"), (60, "1 min ago"), (3599, "59 min ago"),
+    (3600, "1 h ago"), (47 * 3600, "47 h ago"), (48 * 3600, "2 days ago"),
+])
+def test_how_long_ago_is_said_in_whole_units(seconds, expected):
+    assert psells._ago(seconds) == expected
+
+
 def test_the_psells_name_leads_home(client, db):
     assert '<a class="brand" href="http://testserver/home">PSells</a>' in (
         client.get("/analytics").text)

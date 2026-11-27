@@ -6,6 +6,10 @@
     linking to the page that lists it. This file computes nothing. -#}
 {% block content %}
 <h1>Home</h1>
+{#- website is psells.website_sync_status: the sentence comes whole. -#}
+{% if website %}
+<p class="{{ 'form-error' if website.problem else 'lead' }}" role="status">{{ website.text }}</p>
+{% endif %}
 
 <section class="dashboard" aria-label="To do">
   <dl>

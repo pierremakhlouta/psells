@@ -307,6 +307,8 @@ def home_page(request: Request, connection: Connection):
     lands on, and where the PSells name leads."""
     return templates.TemplateResponse(request, "home.html", {
         "summary": psells.home_summary(connection),
+        # The public demo never syncs, so it has no line to show.
+        "website": None if is_demo() else psells.website_sync_status(connection),
     })
 
 
