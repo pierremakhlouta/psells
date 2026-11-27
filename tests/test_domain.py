@@ -586,6 +586,7 @@ def test_create_product_stores_every_field_and_returns_the_id(db):
         "marketplace_price_cents": None,
         "details": "",
         "on_instagram": False,
+        "on_website": False,
         "arrived_on": today,
         "listed_on": None,
         "listed": False,
@@ -800,6 +801,7 @@ def test_update_product_replaces_every_field(db):
         # Listed from before the workflow, undated; an edit keeps both, and
         # the save counts.
         "marketplace_price_cents": None, "details": "", "on_instagram": False,
+        "on_website": False,
         "arrived_on": today, "listed_on": None, "listed": True,
         "photos_required": False,
         # A listed item whose price changed: reviewed today.
@@ -2183,6 +2185,25 @@ def test_the_instagram_tick_is_kept_by_an_edit_that_does_not_mention_it(
     assert view_row(db)["on_instagram"] is True
 
 
+def test_a_new_product_is_off_the_website_until_ticked(db, partner_rate):
+    plain = psells.create_product(db, **new_product())
+    chosen = psells.create_product(db, **new_product(), on_website=True)
+
+    found = {row["id"]: row["on_website"] for row in psells.all_products(db)}
+    assert found == {plain: False, chosen: True}
+
+
+def test_the_website_tick_is_kept_by_an_edit_that_does_not_mention_it(
+        db, partner_rate):
+    add_product(db, 1, quantity_received=1, on_website=True)
+
+    psells.update_product(db, 1, **new_product(name="Renamed"))
+    assert view_row(db)["on_website"] is True
+
+    psells.update_product(db, 1, **new_product(), on_website=False)
+    assert view_row(db)["on_website"] is False
+
+
 def test_the_terminal_prints_the_research_and_listing_fields(capsys):
     psells.print_product({
         "id": 1, "name": "Kettle", "category": "Kitchen",
@@ -2191,12 +2212,13 @@ def test_the_terminal_prints_the_research_and_listing_fields(capsys):
         "retail_price_cents": None, "partner_share_mode": "custom_amount",
         "partner_share_amount_cents": 700, "partner_share_percent": None,
         "condition": "Open box", "details": "With its box",
-        "on_instagram": True})
+        "on_instagram": True, "on_website": True})
 
     printed = capsys.readouterr().out
     assert "Marketplace Price: $50.00" in printed
     assert "Details: With its box" in printed
     assert "On Instagram: Yes" in printed
+    assert "On Website: Yes" in printed
 
 
 def test_the_terminal_says_nothing_of_details_an_item_does_not_have(capsys):
@@ -2206,12 +2228,14 @@ def test_the_terminal_says_nothing_of_details_an_item_does_not_have(capsys):
         "marketplace_price_cents": None, "retail_discontinued": 0,
         "retail_price_cents": None, "partner_share_mode": "custom_amount",
         "partner_share_amount_cents": 700, "partner_share_percent": None,
-        "condition": None, "details": "", "on_instagram": False})
+        "condition": None, "details": "", "on_instagram": False,
+        "on_website": False})
 
     printed = capsys.readouterr().out
     assert "Marketplace Price: Not yet" in printed
     assert "Details" not in printed
     assert "On Instagram: No" in printed
+    assert "On Website: No" in printed
 
 
 # Stage dates: how long an item has waited ----------------------------------------

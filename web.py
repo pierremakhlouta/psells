@@ -445,6 +445,7 @@ class ProductForm(BaseModel):
     marketplace_price: str = ""
     details: str = ""
     on_instagram: str = ""
+    on_website: str = ""
     listed: str = ""
     version: str = ""
 

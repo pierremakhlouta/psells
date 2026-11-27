@@ -1230,7 +1230,7 @@ def test_out_of_stock_lists_each_product_with_its_reason(db, capsys,
     assert list(blocks[0]) == ["ID", "Name", "Category", "Available", "Reason",
                                "Listed Price", "Marketplace Price",
                                "Partner Cut", "Discontinued", "Condition",
-                               "On Instagram"]
+                               "On Instagram", "On Website"]
 
 
 def test_sales_history_prints_newest_first_with_its_figures(db, capsys,
@@ -1300,6 +1300,7 @@ def test_the_terminal_lists_what_the_api_serves(db, capsys, client):
         if p["details"]:
             block["Details"] = p["details"]
         block["On Instagram"] = "Yes" if p["on_instagram"] else "No"
+        block["On Website"] = "Yes" if p["on_website"] else "No"
         return block
 
     assert shown(psells.view_inventory) == [

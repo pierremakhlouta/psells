@@ -1690,7 +1690,7 @@ def create_product(connection, category, name, quantity_received,
                    retail_discontinued, retail_price_cents, listed_price_cents,
                    condition, notes, partner_share_mode, partner_share_percent,
                    partner_share_amount_cents, marketplace_price_cents=None,
-                   details="", on_instagram=False):
+                   details="", on_instagram=False, on_website=False):
     """Store one new product and return the id the database gave it.
 
     The whole of adding a product with none of the asking. add is the same
@@ -1727,8 +1727,9 @@ def create_product(connection, category, name, quantity_received,
             "listed_price_cents, retail_discontinued, partner_share_mode, "
             "partner_share_percent, partner_share_amount_cents, "
             "condition, notes, marketplace_price_cents, details, "
-            "on_instagram) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on_instagram, on_website) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s) "
             "RETURNING id",
             (category.strip(), name.strip(), quantity_received,
              retail_price_cents, listed_price_cents,
@@ -1736,7 +1737,7 @@ def create_product(connection, category, name, quantity_received,
              partner_share_mode, partner_share_percent,
              partner_share_amount_cents, _optional_text(condition),
              (notes or "").strip(), marketplace_price_cents,
-             (details or "").strip(), bool(on_instagram))
+             (details or "").strip(), bool(on_instagram), bool(on_website))
         ).fetchone()["id"]
 
 
@@ -1818,8 +1819,8 @@ def update_product(connection, product_id, category, name, quantity_received,
                    retail_discontinued, retail_price_cents, listed_price_cents,
                    condition, notes, partner_share_mode, partner_share_percent,
                    partner_share_amount_cents, marketplace_price_cents=_KEEP,
-                   details=_KEEP, on_instagram=_KEEP, listed=_KEEP,
-                   expected_version=None):
+                   details=_KEEP, on_instagram=_KEEP, on_website=_KEEP,
+                   listed=_KEEP, expected_version=None):
     """Replace every field of one product with the values given.
 
     The whole of editing a product with none of the asking. edit is the same
@@ -1849,7 +1850,8 @@ def update_product(connection, product_id, category, name, quantity_received,
     """
     current = connection.execute(
         "SELECT category, condition, marketplace_price_cents, details, "
-        "on_instagram, listed, photos_required FROM products WHERE id = %s",
+        "on_instagram, on_website, listed, photos_required "
+        "FROM products WHERE id = %s",
         (product_id,)
     ).fetchone()
     if current is not None:
@@ -1859,6 +1861,8 @@ def update_product(connection, product_id, category, name, quantity_received,
             details = current["details"]
         if on_instagram is _KEEP:
             on_instagram = current["on_instagram"]
+        if on_website is _KEEP:
+            on_website = current["on_website"]
         if listed is _KEEP:
             listed = current["listed"]
     problems = {
@@ -1895,6 +1899,7 @@ def update_product(connection, product_id, category, name, quantity_received,
             "partner_share_percent = %s, partner_share_amount_cents = %s, "
             "condition = %s, notes = %s, "
             "marketplace_price_cents = %s, details = %s, on_instagram = %s, "
+            "on_website = %s, "
             # Dated the day Listed is ticked and emptied when it is unticked,
             # so a listing taken down and posted again counts afresh; a
             # product listed before the workflow keeps its unknown date. The
@@ -1915,7 +1920,8 @@ def update_product(connection, product_id, category, name, quantity_received,
              partner_share_mode, partner_share_percent,
              partner_share_amount_cents, _optional_text(condition),
              (notes or "").strip(), marketplace_price_cents,
-             (details or "").strip(), bool(on_instagram), bool(listed),
+             (details or "").strip(), bool(on_instagram), bool(on_website),
+             bool(listed),
              bool(listed), bool(listed), listed_price_cents,
              product_id, expected_version, expected_version)
         )
@@ -1929,7 +1935,7 @@ PRODUCT_FORM_FIELDS = (
     "category", "name", "quantity_received", "retail_discontinued",
     "retail_price", "listed_price", "condition", "notes",
     "partner_share_mode", "partner_share_percent", "partner_share_amount",
-    "marketplace_price", "details", "on_instagram", "listed",
+    "marketplace_price", "details", "on_instagram", "on_website", "listed",
 )
 
 MONEY_TEXT_PROBLEM = "Please enter an amount in dollars, for example 12.50."
@@ -1984,6 +1990,9 @@ def read_product_text(fields):
     if text["on_instagram"] not in ("", "yes"):
         problems["on_instagram"] = "Also on Instagram is either ticked or not."
 
+    if text["on_website"] not in ("", "yes"):
+        problems["on_website"] = "Show on website is either ticked or not."
+
     if text["listed"] not in ("", "yes"):
         problems["listed"] = "Listed is either ticked or not."
     # Blank until researched, as are the condition and the Marketplace price;
@@ -2020,6 +2029,7 @@ def read_product_text(fields):
         "marketplace_price_cents": money("marketplace_price", required=False),
         "details": text["details"],
         "on_instagram": text["on_instagram"] == "yes",
+        "on_website": text["on_website"] == "yes",
         "listed": text["listed"] == "yes",
         "partner_share_mode": mode,
         "partner_share_percent": percent,
@@ -2073,7 +2083,7 @@ def create_product_from_text(connection, fields):
         rule_values = {key: value for key, value in values.items()
                        if key not in ("notes", "details",
                                       "marketplace_price_cents",
-                                      "on_instagram")}
+                                      "on_instagram", "on_website")}
         raise ProductError({
             **_every_product_problem(**rule_values),
             **_marketplace_problem(values["marketplace_price_cents"]),
@@ -2112,6 +2122,7 @@ def product_form_text(product):
         "marketplace_price": money(product["marketplace_price_cents"]),
         "details": product["details"],
         "on_instagram": "yes" if product["on_instagram"] else "",
+        "on_website": "yes" if product["on_website"] else "",
         "listed": "yes" if product["listed"] else "",
         "partner_share_mode": product["partner_share_mode"],
         "partner_share_percent": "" if percent is None else str(percent),
@@ -2144,7 +2155,8 @@ def update_product_from_text(connection, product_id, fields):
         rule_values = {key: value for key, value in values.items()
                        if key not in ("notes", "details",
                                       "marketplace_price_cents",
-                                      "on_instagram", "listed")}
+                                      "on_instagram", "on_website",
+                                      "listed")}
         raise ProductError({
             **_intake_floor_problem(connection, product_id,
                                     values["quantity_received"]),
@@ -2685,6 +2697,7 @@ def print_product(product, reason=None):
     if product["details"]:
         print(f"Details: {product['details']}")
     print(f"On Instagram: {'Yes' if product['on_instagram'] else 'No'}")
+    print(f"On Website: {'Yes' if product['on_website'] else 'No'}")
     print()
 def view_inventory(connection):
     """The products in stock, as the inventory page lists them. Those with

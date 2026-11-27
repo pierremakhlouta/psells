@@ -173,6 +173,9 @@ class Product(BaseModel):
                     "researched.")
     details: str = Field(description="What a listing says beyond its template.")
     on_instagram: bool = Field(description="Also posted on Instagram.")
+    on_website: bool = Field(
+        description="Chosen for the public website. It is sent there only "
+                    "while also listed, with a unit available and a photo.")
     listed: bool = Field(description="Ticked when the item is posted.")
     retail_discontinued: bool = Field(
         description=(

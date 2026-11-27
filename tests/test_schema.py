@@ -592,6 +592,7 @@ MIGRATIONS = [
     ("0003_workflow.sql", "-- Workflow ---"),
     ("0004_listing.sql", "-- Listing ---"),
     ("0005_price_review.sql", "-- Price review ---"),
+    ("0006_website.sql", "-- Website ---"),
 ]
 
 
@@ -753,6 +754,41 @@ def test_the_listing_migration_counts_existing_products_as_photographed(db):
     assert (added_row["listed"], added_row["photos_required"]) == (False, True)
 
 
+def test_the_website_migration_leaves_every_product_off_the_website(db):
+    # Products as they stood before 0006: one listed, one not. Neither may
+    # reach the website until someone ticks it, and nor may one added after.
+    schema = read("schema.sql")
+    db.execute("CREATE SCHEMA old")
+    db.execute("SET LOCAL search_path TO old")
+    db.execute(schema.split(MIGRATIONS[5][1])[0])
+    db.execute("INSERT INTO categories (name) VALUES (%s)",
+               (GOOD_PRODUCT["category"],))
+    listed = insert_product(db, listed_price_cents=9000)
+    db.execute("UPDATE products SET listed = true WHERE id = %s", (listed,))
+    unlisted = insert_product(db, listed_price_cents=None)
+
+    db.execute(read("migrations", "0006_website.sql"))
+    added = insert_product(db, listed_price_cents=None)
+    found = {row["id"]: row["on_website"] for row in db.execute(
+        "SELECT id, on_website FROM products_view")}
+    db.execute("SET LOCAL search_path TO public")
+
+    assert found == {listed: False, unlisted: False, added: False}
+
+
+def test_the_website_sync_status_holds_one_row_at_most(db):
+    db.execute("INSERT INTO website_sync_status (attempted_at, result) "
+               "VALUES (now(), 'applied')")
+
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        with db.transaction():
+            db.execute("INSERT INTO website_sync_status (attempted_at, result) "
+                       "VALUES (now(), 'failed')")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with db.transaction():
+            db.execute("UPDATE website_sync_status SET result = 'maybe'")
+
+
 @pytest.mark.parametrize("name", [name for name, _ in MIGRATIONS])
 def test_a_migration_has_no_transaction_of_its_own(name):
     # psql's --single-transaction supplies one. A COMMIT in the file would end
@@ -794,6 +830,7 @@ def test_every_test_starts_with_empty_tables(db):
     # one's rollback is what leaves these tables empty. If the fixture ever
     # committed instead, this is the test that would say so.
     for table in ("products", "sales", "returns", "payments",
-                  "users", "sessions", "corrections"):
+                  "users", "sessions", "corrections",
+                  "website_sync_status"):
         count = db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()
         assert count["n"] == 0, table

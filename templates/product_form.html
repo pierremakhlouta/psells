@@ -101,6 +101,12 @@
     <label for="on_instagram">Also on Instagram</label>
     {% if errors.on_instagram %}<p class="error">{{ errors.on_instagram }}</p>{% endif %}
   </div>
+  <div class="field check wide{% if errors.on_website %} has-error{% endif %}">
+    <input type="checkbox" id="on_website" name="on_website" value="yes"
+           {%- if values.on_website == "yes" %} checked{% endif %}>
+    <label for="on_website">Show on website</label>
+    {% if errors.on_website %}<p class="error">{{ errors.on_website }}</p>{% endif %}
+  </div>
   {% if not product and errors.listed %}
   {#- The add form has no tick; this is a post that sent one anyway. -#}
   <p class="error wide">{{ errors.listed }}</p>

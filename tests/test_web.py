@@ -2534,6 +2534,31 @@ def test_also_on_instagram_is_ticked_or_not(client, db):
     assert "Also on Instagram is either ticked or not." in response.text
 
 
+def test_ticking_show_on_website_saves_it_and_unticking_clears_it(client, db):
+    add_product(db, 1, quantity_received=1)
+    assert 'id="on_website"' in client.get("/products/1/edit").text
+    assert stored(db)["on_website"] is False
+
+    response = submit_edit_form(client, on_website="yes")
+
+    assert response.status_code == 303
+    assert stored(db)["on_website"] is True
+    data = form_data(edit_form(client))
+    assert data["on_website"] == "yes"
+    data.pop("on_website")
+    client.post("/products/1/edit", data=data)
+    assert stored(db)["on_website"] is False
+
+
+def test_show_on_website_is_ticked_or_not(client, db):
+    add_product(db, 1, quantity_received=1)
+
+    response = submit_edit_form(client, on_website="maybe")
+
+    assert response.status_code == 422
+    assert "Show on website is either ticked or not." in response.text
+
+
 # How long items have waited ----------------------------------------------------
 
 def test_the_pipeline_shows_how_long_each_item_has_waited(client, db):

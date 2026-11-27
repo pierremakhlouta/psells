@@ -178,11 +178,12 @@ def workflow_items():
     nothing above them changes: (product, arrived days ago, listed days ago
     or None, photo count)."""
     def item(category, name, received, retail, listed, condition, marketplace,
-             details="", on_instagram=False, mode="default", amount=None):
+             details="", on_instagram=False, on_website=False, mode="default",
+             amount=None):
         made = product(category, name, received, retail, listed, mode=mode,
                        amount=amount, condition=condition)
         made.update({"marketplace_price_cents": marketplace, "details": details,
-                     "on_instagram": on_instagram})
+                     "on_instagram": on_instagram, "on_website": on_website})
         return made
 
     return [
@@ -194,15 +195,17 @@ def workflow_items():
         # Needs photos, and not worth listing: a $40.00 retail price pays the
         # partner $12.00, leaving $13.00 at a $25.00 Marketplace price.
         (item("Cups", "Enamel Camp Mug Speckled", 2, 4000, 2500, "Open box", 2500), 11, None, 0),
-        # Ready to list: everything, photos included.
+        # Ready to list: everything, photos included. Ticked for the website,
+        # which leaves it off until it is listed.
         (item("Bags", "Waxed Crossbody Bag Brown", 1, 12000, 8500, "Like new", 9000,
-              details="Adjustable strap"), 14, None, 2),
-        # Listed: one recently, and on Instagram too; one long enough to be
-        # flagged as not selling.
+              details="Adjustable strap", on_website=True), 14, None, 2),
+        # Listed: one recently, on Instagram and the website too; one long
+        # enough to be flagged as not selling, on the website.
         (item("Headphones", "Compact Earbuds White", 4, 9000, 6500, "Brand new", 7000,
-              details="Charging case and three tip sizes", on_instagram=True), 20, 5, 2),
+              details="Charging case and three tip sizes", on_instagram=True,
+              on_website=True), 20, 5, 2),
         (item("Jackets", "Fleece Vest Grey", 1, 7500, 5000, "Used", 5500,
-              details="Small mark on the hem"), 60, 45, 1),
+              details="Small mark on the hem", on_website=True), 60, 45, 1),
     ]
 
 
@@ -360,7 +363,8 @@ PRODUCT_COLUMNS = ("id", "category", "name", "quantity_received",
                    "retail_discontinued", "partner_share_mode",
                    "partner_share_percent", "partner_share_amount_cents",
                    "condition", "notes", "marketplace_price_cents", "details",
-                   "on_instagram", "arrived_on", "listed_on", "listed",
+                   "on_instagram", "on_website", "arrived_on", "listed_on",
+                   "listed",
                    "photos_required")
 
 
@@ -383,7 +387,8 @@ def render(products, sales, returns, payments, photos):
         # The older products as migration 0004 left real ones: listed, and
         # counted as photographed.
         row = {"id": number, "marketplace_price_cents": None, "details": "",
-               "on_instagram": False, "arrived_on": None, "listed_on": None,
+               "on_instagram": False, "on_website": False, "arrived_on": None,
+               "listed_on": None,
                "listed": True, "photos_required": False, **p}
         lines.append(f"INSERT INTO products ({', '.join(PRODUCT_COLUMNS)}) "
                      "OVERRIDING SYSTEM VALUE VALUES ("

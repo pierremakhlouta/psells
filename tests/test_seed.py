@@ -186,6 +186,10 @@ def test_every_stage_has_items_and_both_flags_show(seeded):
     # And one on Instagram, so both listing boxes show.
     assert [p["name"] for p in groups["Listed"] if p["on_instagram"]] == [
         "Compact Earbuds White"]
+    # And three for the website: two listed, one not yet, so the sync has
+    # both an item to send and one to leave out.
+    assert {p["name"] for p in working if p["on_website"]} == {
+        "Waxed Crossbody Bag Brown", "Compact Earbuds White", "Fleece Vest Grey"}
 
 
 def test_the_older_products_have_no_workflow_dates(seeded):
