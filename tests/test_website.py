@@ -180,6 +180,37 @@ def test_the_same_picture_twice_is_sent_once_where_it_first_is(db):
     assert snapshot(db).body["items"][0]["photos"] == [cover, other]
 
 
+def test_a_file_replaced_under_the_same_name_is_hashed_again(db):
+    # As loading the sample photos again does: the same name, new bytes, and
+    # the new file's own modified time.
+    first = website_item(db, 1)
+    assert snapshot(db).body["items"][0]["photos"] == [first]
+
+    path = photos.path_of(photos.product_photos(db, 1)[0])
+    # The same size as the first (128 bytes), so only the time tells them apart.
+    replacement = b"y" * 128
+    with open(path, "wb") as f:
+        f.write(replacement)
+    status = os.stat(path)
+    os.utime(path, ns=(status.st_atime_ns, status.st_mtime_ns + 1_000_000_000))
+
+    assert snapshot(db).body["items"][0]["photos"] == [
+        hashlib.sha256(replacement).hexdigest()]
+
+
+def test_a_file_left_alone_is_read_once(db, monkeypatch):
+    website_item(db, 1)
+    snapshot(db)
+    opened = []
+    real_open = open
+    monkeypatch.setattr("builtins.open",
+                        lambda *a, **k: opened.append(a[0]) or real_open(*a, **k))
+
+    snapshot(db)
+
+    assert opened == []
+
+
 # Left out, with the reason -----------------------------------------------------
 
 @pytest.mark.parametrize("overrides, reason", [

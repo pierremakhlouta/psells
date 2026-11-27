@@ -20,6 +20,7 @@ and the status line names it (decided 27 November 2026).
 
 import hashlib
 import json
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -83,23 +84,27 @@ class Snapshot:
         return bool(self.body["items"]) or self.body.get("confirm_empty", False)
 
 
-# A photo file's (size, SHA-256), by file name. PSells never writes a photo
-# file twice: a changed photo is a new file with a new name, so a name's hash
-# never changes and each file is read once per process.
+# A photo file's SHA-256, by its name, size and modified time. An upload's
+# name is new every time, but not every name is: the sample photos are
+# sample-1.jpg to sample-5.jpg wherever they are copied in, and a seed made
+# again copies new bytes under the same names. tar keeps each file's own
+# modified time, so a file replaced that way has a new key and is read again;
+# a file left alone is read once per process.
 _hashes = {}
 
 
 def photo_hash(file_name):
     """The size and lowercase hex SHA-256 of one stored photo file."""
-    if file_name not in _hashes:
+    path = photos.path_of({"file_name": file_name})
+    status = os.stat(path)
+    key = (file_name, status.st_size, status.st_mtime_ns)
+    if key not in _hashes:
         digest = hashlib.sha256()
-        size = 0
-        with open(photos.path_of({"file_name": file_name}), "rb") as f:
+        with open(path, "rb") as f:
             for block in iter(lambda: f.read(1024 * 1024), b""):
                 digest.update(block)
-                size += len(block)
-        _hashes[file_name] = (size, digest.hexdigest())
-    return _hashes[file_name]
+        _hashes[key] = digest.hexdigest()
+    return status.st_size, _hashes[key]
 
 
 def slug(name):
