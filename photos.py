@@ -122,7 +122,7 @@ def path_of(photo):
     return os.path.join(PHOTOS_DIR, name)
 
 
-def add_photos(connection, product_id, uploads):
+def add_photos(connection, product_id, uploads, along_with=None):
     """Keep every upload for one product, or none of them.
 
     uploads is a list of (label, bytes). Every photo is prepared before any
@@ -130,6 +130,12 @@ def add_photos(connection, product_id, uploads):
     under a temporary name and renamed into place, so a half-written file is
     never one a row points at; if recording the rows fails, the files just
     written are removed. Returns how many were kept.
+
+    along_with, if given, is called inside the same transaction once the
+    rows are in, and the photos are kept only if it returns: the Edit page
+    saves the item's fields this way, after its new photos, so ticking
+    Listed in the same save sees them. Whatever it raises undoes the rows,
+    removes the files and is raised again.
     """
     if not uploads:
         raise PhotoError("Choose at least one photo.")
@@ -164,6 +170,8 @@ def add_photos(connection, product_id, uploads):
                 connection.execute(
                     "INSERT INTO photos (product_id, file_name) VALUES (%s, %s)",
                     (product_id, os.path.basename(path)))
+            if along_with is not None:
+                along_with()
     except BaseException:
         for path in written:
             _remove(path)

@@ -17,11 +17,11 @@
 <section class="dashboard" aria-label="Listing figures">
   <dl>
     <div><dt>Partner payout per unit</dt><dd class="num">{{ maybe_money(figures.payout, "Unknown") }}</dd></div>
-    <div><dt>Profit at the Marketplace price</dt><dd class="num">{{ maybe_money(figures.profit, "Unknown") }}</dd></div>
+    <div><dt>Profit at the listed price</dt><dd class="num">{{ maybe_money(figures.profit, "Unknown") }}</dd></div>
   </dl>
 </section>
 {% if figures.not_worth_listing %}
-<p class="notice" role="status"><strong>Not worth listing.</strong> The profit at the Marketplace price is under your minimum.</p>
+<p class="notice" role="status"><strong>Not worth listing.</strong> The profit at the listed price is under your minimum.</p>
 {% endif %}
 {% else %}
 <h1>Add a product</h1>
@@ -33,6 +33,9 @@
 {% if added %}
 <p class="notice" role="status">Added {{ product.name }}, id {{ product.id }}.</p>
 {% endif %}
+{% if saved %}
+<p class="notice" role="status">Saved.</p>
+{% endif %}
 {% if changed_meanwhile %}
 <p class="form-error" role="alert">Someone changed this item since you opened
   it, so nothing was saved. This is the item as it is now: make your change
@@ -40,7 +43,8 @@
 {% endif %}
 {% if errors %}
 <p class="form-error" role="alert">
-  {%- if product %}Nothing was saved.{% else %}The product was not added.{% endif %} Fix the fields marked below.</p>
+  {%- if product %}Nothing was saved.{% else %}The product was not added.{% endif %} Fix the fields marked below.
+  {%- if photos_dropped %} The photos chosen were not kept either; choose them again.{% endif %}</p>
 {% endif %}
 
 {#- One form for adding and editing. When editing, product is the product as
@@ -48,11 +52,12 @@
     and means cleared, unlike the command line, where Enter keeps the value.
 
     method="post": the values travel in the body, not the URL. The server
-    answers a success with a 303 back to the inventory, so refreshing that page
-    cannot add the product twice. Money fields are plain text with a decimal
+    answers a success with a 303 to the item's page, so refreshing that page
+    cannot save twice. Multipart for both, since photos travel with the
+    fields: a separate upload form lost what was typed and not saved. Money fields are plain text with a decimal
     keypad rather than type="number", so every rule about amounts stays in
     parse_money. required is a convenience only; the server checks everything. -#}
-<form class="product-form" action="{{ action }}" method="post"{% if not product %} enctype="multipart/form-data"{% endif %}>
+<form class="product-form" action="{{ action }}" method="post" enctype="multipart/form-data">
   {{ form_token() }}
   {% if product %}<input type="hidden" name="version" value="{{ values.version }}">{% endif %}
   {{ choice("category", "Category", choices.category, "Choose a category", required=true) }}
@@ -111,16 +116,16 @@
   {% endif %}
   {{ field("details", "Details for the listing", hint="What a listing says beyond the template: accessories, marks, sizes.", wide=true) }}
   {{ field("notes", "Notes", hint="For yourselves; never in a listing.", wide=true) }}
-  {% if not product %}
-  {#- Photos with the item, kept with it or not at all. A browser never
-      refills a file input, so after a refusal they are chosen again. -#}
+  {#- Photos with the item's fields, kept with them or not at all. A browser
+      never refills a file input, so after a refusal they are chosen again.
+      accept names JPEG and PNG, which is also what makes an iPhone convert a
+      HEIC photo before sending it. -#}
   <div class="field wide{% if photo_problem %} has-error{% endif %}">
-    <label for="photos">Photos</label>
-    <input type="file" id="photos" name="photos" accept="image/jpeg,image/png" multiple>
-    <small>Optional. JPEG or PNG, up to {{ photo_limits.count }} at a time, {{ photo_limits.megabytes }} MB each.</small>
-    {% if photo_problem %}<p class="error">{{ photo_problem }} Nothing was added; choose the photos again.</p>{% endif %}
+    <label for="photo-picker">{% if product %}Add photos{% else %}Photos{% endif %}</label>
+    <input type="file" id="photo-picker" name="photos" accept="image/jpeg,image/png" multiple>
+    <small>Optional. JPEG or PNG, up to {{ photo_limits.count }} at a time, {{ photo_limits.megabytes }} MB each, kept at 1600 pixels on the long side without their location.{% if product %} Added when you press Save changes.{% endif %}</small>
+    {% if photo_problem %}<p class="error">{{ photo_problem }} {% if product %}Nothing was saved{% else %}Nothing was added{% endif %}; choose the photos again.</p>{% endif %}
   </div>
-  {% endif %}
 
   <div class="actions">
     {#- The saving button first, so Enter in a field saves, as before. -#}
@@ -140,7 +145,7 @@
     {% elif preview.problems %}
     <p class="form-error" role="alert">Fix the fields marked above first.</p>
     {% else %}
-    <p class="lead">From what is typed above; not saved until you press {% if product %}Save changes{% else %}Add product{% endif %}.{% if not product %} Choose the photos last: the page has reloaded.{% endif %}</p>
+    <p class="lead">From what is typed above; not saved until you press {% if product %}Save changes{% else %}Add product{% endif %}. Choose any photos last: the page has reloaded.</p>
     {% for platform, text in preview.listings.items() %}
     {% set label = "Facebook" if platform == "facebook" else "Instagram" %}
     <label for="generated-{{ platform }}">{{ label }}</label>
@@ -189,16 +194,12 @@
 
 {% if product %}
 {#- photos is product_photos, oldest first. Each image is served by
-    photo_file, behind the login; the upload is its own form, since a file
-    cannot travel in the product form's post. accept names JPEG and PNG, which
-    is also what makes an iPhone convert a HEIC photo before sending it. -#}
+    photo_file, behind the login. New ones are chosen in the form above and
+    kept with its save. -#}
 <section id="photos" aria-labelledby="photos-heading">
   <h2 id="photos-heading">Photos</h2>
   {% if photo_notice %}
   <p class="notice" role="status">{{ photo_notice }}</p>
-  {% endif %}
-  {% if photo_problem %}
-  <p class="form-error" role="alert">{{ photo_problem }} No photo was added.</p>
   {% endif %}
   {% if photos %}
   <ul class="photos">
@@ -214,13 +215,7 @@
   {% else %}
   <p>No photos yet.</p>
   {% endif %}
-  <form class="search" action="{{ url_for('add_photos_submit', product_id=product.id) }}" method="post" enctype="multipart/form-data">
-    {{ form_token() }}
-    <input type="file" name="photos" accept="image/jpeg,image/png" multiple required aria-label="Photos to add">
-    <button type="submit">Add photos</button>
-  </form>
-  <p class="lead">JPEG or PNG, up to {{ photo_limits.count }} at a time, {{ photo_limits.megabytes }} MB each. Each is kept
-    at 1600 pixels on its long side, without its location.</p>
+  <p class="lead"><a href="#photo-picker">Add photos</a> in the form above; they are kept when you press Save changes.</p>
 </section>
 
 <p><a href="{{ url_for('delete_product_page', product_id=product.id) }}">Delete this product</a></p>

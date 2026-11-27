@@ -443,7 +443,7 @@ def test_returning_the_last_unit_is_confirmed_with_the_same_link(client, db):
     assert links == ["http://testserver/out-of-stock"]
 
 
-def test_an_edit_from_the_out_of_stock_page_is_confirmed(client, db):
+def test_an_edit_of_a_sold_out_item_stays_on_its_page(client, db):
     add_product(db, 1, quantity_received=1, name="Sold Hoodie")
     add_sale(db, 1, item_id=1, quantity=1)
 
@@ -451,11 +451,8 @@ def test_an_edit_from_the_out_of_stock_page_is_confirmed(client, db):
                                 follow_redirects=True)
     texts = [text for text, _ in paragraphs(response.text, "notice")]
 
-    assert texts == [
-        "Saved changes to Sold Hoodie, id 1.",
-        "Sold Hoodie has no units available, so it is listed under "
-        "Out of stock.",
-    ]
+    assert str(response.url) == "http://testserver/products/1/edit?saved=yes"
+    assert texts == ["Saved."]
 
 
 # The history pages -----------------------------------------------------------
@@ -915,8 +912,10 @@ def test_the_add_form_offers_every_field_the_reader_reads(client, db):
     assert set(web.ProductForm.model_fields) == (
         set(psells.PRODUCT_FORM_FIELDS) | {"version"})
     add_product(db, 1, quantity_received=1)
+    # The photos travel with the edit form's fields too (27 November 2026).
     assert field_names(edit_form(client)) == (
-        set(psells.PRODUCT_FORM_FIELDS) | {"version"})
+        set(psells.PRODUCT_FORM_FIELDS) | {"version", "photos"})
+    assert edit_form(client)["enctype"] == "multipart/form-data"
 
 
 def test_a_blank_form_starts_empty_on_the_default_share(client):
@@ -1130,6 +1129,7 @@ def test_the_edit_form_opens_filled_with_the_product(client, db):
         "partner_share_percent": "33.333333", "partner_share_amount": "",
         "notes": "boxed", "marketplace_price": "75.50",
         "details": "With its box", "version": "1", "listed": "yes",
+        "photos": "",
     }
 
 
@@ -1166,15 +1166,20 @@ def test_saving_the_form_untouched_changes_nothing(client, db, overrides):
     assert after == before
 
 
-def test_an_edit_answers_303_and_says_so(client, db):
+def test_an_edit_answers_303_back_to_the_item_and_says_so(client, db):
+    # Staying on the item's page, not the inventory (27 November 2026).
     add_product(db, 1, quantity_received=10)
 
     response = submit_edit_form(client, name="Renamed")
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/?edited=1")
-    assert "Saved changes to Renamed, id 1." in client.get(
-        response.headers["location"]).text
+    assert response.headers["location"] == (
+        "http://testserver/products/1/edit?saved=yes")
+    page = client.get(response.headers["location"]).text
+    assert [text for text, _ in paragraphs(page, "notice")] == ["Saved."]
+    assert 'value="Renamed"' in page
+    # Only that word says so.
+    assert "Saved." not in client.get("/products/1/edit?saved=no").text
 
 
 def test_an_edit_stores_every_field_typed(client, db):
@@ -2302,13 +2307,15 @@ def test_an_item_with_an_unknown_payout_offers_no_sale_form(client, db):
 
 def test_the_edit_page_shows_the_payout_and_the_profit(client, db,
                                                        listing_minimum):
-    add_product(db, 1, quantity_received=2, marketplace_price_cents=6000)
+    # The Marketplace price is no part of the profit any more.
+    add_product(db, 1, quantity_received=2, listed_price_cents=6000,
+                marketplace_price_cents=1000)
 
     page = client.get("/products/1/edit").text
 
     shown = figures(page)
     assert shown["Partner payout per unit"] == "$40.00"
-    assert shown["Profit at the Marketplace price"] == "$20.00"
+    assert shown["Profit at the listed price"] == "$20.00"
     assert shown["Partner payout per unit"] == psells.format_cents(
         psells.listing_figures(psells.all_products(db)[0])["payout"])
     assert "Not worth listing" not in page
@@ -2318,11 +2325,12 @@ def test_the_edit_page_shows_the_payout_and_the_profit(client, db,
 
 def test_an_item_under_the_minimum_is_flagged_on_both_pages(client, db,
                                                             listing_minimum):
-    add_product(db, 1, quantity_received=2, marketplace_price_cents=5499)
+    add_product(db, 1, quantity_received=2, listed_price_cents=5499,
+                marketplace_price_cents=99900)
 
     page = client.get("/products/1/edit").text
 
-    assert figures(page)["Profit at the Marketplace price"] == "$14.99"
+    assert figures(page)["Profit at the listed price"] == "$14.99"
     assert "Not worth listing." in page
     (row,) = table_rows(client.get("/").text)
     assert row[NAME] == "Product 1 Not worth listing"
@@ -2334,7 +2342,7 @@ def test_an_unresearched_item_shows_unknown_figures_and_no_flag(client, db):
     page = client.get("/products/1/edit").text
 
     assert figures(page) == {"Partner payout per unit": "Unknown",
-                             "Profit at the Marketplace price": "Unknown"}
+                             "Profit at the listed price": "Unknown"}
     assert "Not worth listing" not in page
 
 
@@ -2375,9 +2383,9 @@ def test_the_pipeline_page_lists_the_working_stages_item_by_item(client, db):
         "In progress", "Needs photos", "Ready to list", "Listed"]
     assert [row[:4] + row[5:6] for row in table_rows(page)] == [
         ["1", "Product 1", "Shoes", "1",
-         "condition, retail price, Marketplace price, listed price"],
+         "condition, retail price, listed price"],
         ["2", "Product 2", "Shoes", "1",
-         "condition, retail price, Marketplace price, listed price"],
+         "condition, retail price, listed price"],
         ["No items at this stage."],
         ["No items at this stage."],
         # Listed from before: nothing asked of it.
@@ -2389,9 +2397,9 @@ def test_the_pipeline_page_lists_the_working_stages_item_by_item(client, db):
 
 def test_the_pipeline_page_flags_an_item_not_worth_listing(client, db,
                                                            listing_minimum):
-    add_product(db, 1, quantity_received=1, marketplace_price_cents=5499,
+    add_product(db, 1, quantity_received=1, listed_price_cents=5499,
                 listed=False, photos_required=True)
-    add_product(db, 2, quantity_received=1, marketplace_price_cents=5500,
+    add_product(db, 2, quantity_received=1, listed_price_cents=5500,
                 listed=False, photos_required=True)
 
     rows = table_rows(client.get("/pipeline").text)
@@ -2744,7 +2752,7 @@ def test_generate_says_what_is_still_missing(client, db):
 
     assert response.status_code == 200
     assert paragraphs(response.text, "form-error")[0][0] == (
-        "Still needs condition, retail price, Marketplace price, listed price "
+        "Still needs condition, retail price, listed price "
         "before a listing can be made.")
     assert generated_boxes(response.text) == {}
     assert products_stored(db) == 0
@@ -3014,14 +3022,16 @@ def test_cancel_goes_back_to_price_drops_too(client, db):
 
 
 @pytest.mark.parametrize("back", ["", "elsewhere", "https://example.com"])
-def test_any_other_back_word_goes_to_the_inventory_as_before(client, db, back):
+def test_any_other_back_word_stays_on_the_item_as_any_edit_does(client, db,
+                                                                back):
     add_product(db, 1, quantity_received=1)
 
     form = edit_form_at(client, f"/products/1/edit?back={back}")
     response = client.post(form["action"], data=form_data(form),
                            follow_redirects=False)
 
-    assert response.headers["location"].endswith("/?edited=1")
+    assert response.headers["location"] == (
+        "http://testserver/products/1/edit?saved=yes")
     assert "example.com" not in form["action"]
 
 

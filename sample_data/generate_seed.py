@@ -93,7 +93,7 @@ CONDITION_LIST = ["Brand new", "Open box", "Like new", "Used", "Damaged"]
 # An invented pair of listing templates, in the shape of the real ones, which
 # live only in the business's own database.
 TEMPLATES = {
-    "facebook": ("{name}.\n\nRetail price: {retail}\nMy price: {price}\n\n"
+    "facebook": ("{name}\n\nRetail price: {retail}\nMy price: {price}\n\n"
                  "Condition: {condition}.\n\n{details}\n\n"
                  "Pickup at the invented station."),
     "instagram": ("Sample deal: {name}\n\nPrice: {price}\nRetail: {retail}\n\n"

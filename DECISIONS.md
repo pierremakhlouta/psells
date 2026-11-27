@@ -31,6 +31,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [Categories and conditions are lists to choose from](#categories-and-conditions-are-lists-to-choose-from)
 - [An item arrives before it is researched, and its stage is worked out](#an-item-arrives-before-it-is-researched-and-its-stage-is-worked-out)
 - [Photos are files, kept without their metadata](#photos-are-files-kept-without-their-metadata)
+- [The profit is at the listed price, and an edit stays on its item](#the-profit-is-at-the-listed-price-and-an-edit-stays-on-its-item)
 
 ### Storage and the database
 
@@ -1037,3 +1038,20 @@ readable; they are in its history in git, up to commit 7ecee20.
   started after nine; and an iCloud copy the scheduled job may not remove,
   one a run by hand made, is kept on a list for the next run by hand instead
   of failing the backup.
+
+- <a id="the-profit-is-at-the-listed-price-and-an-edit-stays-on-its-item"></a>**The profit is at the listed price, and an edit stays on its item.**
+  On 27 November 2026 Pierre found the profit at the Marketplace price no
+  use once an item has its price, and the Marketplace price a chore when
+  he had not looked one up. So the profit on an item's page, and the
+  "Not worth listing" flag on every page, are now the listed price less
+  the partner payout, and the Marketplace price is optional: it no longer
+  holds an item In progress or stops Listed being ticked. Asked, he chose
+  the flag to show everywhere, on items already listed too (45 of them
+  that day), as a reminder of what earns little. The same day the Edit
+  page stopped losing work: its photos had their own upload form, which
+  threw away whatever was typed and not saved, so the photo picker moved
+  into the Edit form and Save changes keeps the fields and the photos
+  together or not at all, the photos first so that Listed can be ticked
+  in the same save; and saving stays on the item's page, saying Saved,
+  rather than going to the inventory, except from Price drops, which it
+  still returns to.

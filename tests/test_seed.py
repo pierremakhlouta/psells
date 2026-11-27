@@ -170,10 +170,13 @@ def test_every_stage_has_items_and_both_flags_show(seeded):
                for p in groups[stage]]
 
     assert all(groups[stage] for stage in psells.STAGES), psells.stage_counts(groups)
-    # One worth flagging each way, from the sample configuration's own figures.
+    # Worth flagging, from the sample configuration's own figures: at the
+    # listed price since 27 November 2026, so the cheap listed items too.
     assert [p["name"] for p in working
             if psells.listing_figures(p)["not_worth_listing"]] == [
-        "Enamel Camp Mug Speckled"]
+        "Enamel Camp Mug Speckled", "Blue Light Glasses Round Frame",
+        "Canvas Tote Bag Natural", "Waxed Bucket Hat",
+        "Tortoise Glasses Square Frame", "Waxed Field Cap"]
     assert [p["name"] for p in working
             if psells.waiting(p, on)["not_selling"]] == ["Fleece Vest Grey"]
     assert {stage: [p["name"] for p in groups[stage]] for stage in (

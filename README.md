@@ -179,10 +179,10 @@ item and its record is one number away.
   would make, before saving), **Record
   payment**, and **Sell**, **Return** and **Edit**
   from each product's row. **Edit** shows the partner payout and the profit
-  at the Marketplace price, and an item whose profit is under the minimum in
+  at the listed price, and an item whose profit is under the minimum in
   `data/config.json` (`minimum_listing_profit_cents`) reads **Not worth
   listing** there and beside its name in the inventory. **Edit** also holds the
-  item's photos: upload up to ten at a time, from a phone or a computer,
+  item's photos: add up to ten at a time with Save changes, from a phone or a computer,
   see them, download one or all of them as a zip, and delete one. A listed
   item's Edit page shows its Facebook listing, and its Instagram one once
   **Also on Instagram** is ticked, filled in from the templates in

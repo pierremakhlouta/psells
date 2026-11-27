@@ -13,8 +13,8 @@ from PIL import Image
 import dependencies
 import photos
 import psells
-from helpers import (FORM_TOKEN_FIELD, add_product, add_sale, forms,
-                     log_in, paragraphs)
+from helpers import (FORM_TOKEN_FIELD, add_product, add_sale, form_data,
+                     forms, log_in, paragraphs)
 
 
 def jpeg(size=(400, 300), exif=None, **save):
@@ -254,6 +254,33 @@ def test_a_product_with_photos_is_deleted_only_once_they_are(db, photo_dir):
     psells.delete_product(db, 1)
 
 
+def test_what_is_saved_along_with_photos_undoes_them_when_it_fails(db,
+                                                                   photo_dir):
+    add_product(db, 1, quantity_received=1)
+
+    def refused():
+        raise psells.ProductError({"name": "invented refusal"})
+
+    with pytest.raises(psells.ProductError):
+        photos.add_photos(db, 1, [("a.jpg", jpeg()), ("b.jpg", jpeg())],
+                          along_with=refused)
+
+    assert photos.product_photos(db, 1) == []
+    assert files(photo_dir) == []
+
+
+def test_what_is_saved_along_with_photos_sees_them(db, photo_dir):
+    add_product(db, 1, quantity_received=1)
+    seen = []
+
+    photos.add_photos(db, 1, [("a.jpg", jpeg())],
+                      along_with=lambda: seen.append(
+                          len(photos.product_photos(db, 1))))
+
+    assert seen == [1]
+    assert len(photos.product_photos(db, 1)) == 1
+
+
 def test_a_photo_moves_a_new_item_from_needs_photos_to_ready(db, partner_rate,
                                                            photo_dir):
     add_product(db, 1, quantity_received=1, marketplace_price_cents=8000,
@@ -269,37 +296,50 @@ def test_a_photo_moves_a_new_item_from_needs_photos_to_ready(db, partner_rate,
 # The pages ----------------------------------------------------------------------
 
 def upload_form(client, product_id=1):
+    """The Edit page's form, which carries the photos with the fields."""
     (form,) = [form for form in forms(
         client.get(f"/products/{product_id}/edit").text)
-        if form["action"].endswith("/photos")]
+        if form["action"].split("?")[0].endswith(f"/products/{product_id}/edit")]
     return form
 
 
-def upload(client, *named, product_id=1):
-    """Post through the Edit page's own upload form, each (name, bytes) as a
-    browser sends a chosen file. Nothing chosen sends what a browser sends:
-    one part with an empty file name, written out by hand because the test
-    client leaves an empty file name out, which a browser does not."""
-    form = upload_form(client, product_id)
+def browser_post(client, action, data, named):
+    """Post a form as a browser sends it: every field, and each chosen file
+    as (name, bytes). Nothing chosen sends what a browser sends, one part
+    with an empty file name, written out by hand because the test client
+    leaves an empty file name out, which a browser does not."""
+    data = {name: value for name, value in data.items() if name != "photos"}
     if named:
         return client.post(
-            form["action"], follow_redirects=False,
-            files=[("photos", (name, data, "image/jpeg")) for name, data in named])
+            action, data=data, follow_redirects=False,
+            files=[("photos", (name, body, "image/jpeg")) for name, body in named])
 
-    body = (b"--boundary\r\n"
+    parts = b"".join(
+        b"--boundary\r\n"
+        + f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+        + value.encode() + b"\r\n" for name, value in data.items())
+    body = (parts + b"--boundary\r\n"
             b'Content-Disposition: form-data; name="photos"; filename=""\r\n'
             b"Content-Type: application/octet-stream\r\n\r\n"
             b"\r\n--boundary--\r\n")
     return client.post(
-        form["action"], content=body, follow_redirects=False,
+        action, content=body, follow_redirects=False,
         headers={"Content-Type": "multipart/form-data; boundary=boundary"})
+
+
+def upload(client, *named, product_id=1, **typed):
+    """Save the Edit page's form as served, with what the test types on top
+    and the photos named chosen."""
+    form = upload_form(client, product_id)
+    return browser_post(client, form["action"],
+                        {**form_data(form), **typed}, named)
 
 
 def img_sources(html):
     return [src for src in __import__("re").findall(r'<img src="([^"]*)"', html)]
 
 
-def test_the_edit_page_offers_a_photo_upload(client, db):
+def test_the_edit_form_itself_carries_the_photo_picker(client, db):
     add_product(db, 1, quantity_received=1)
 
     form = upload_form(client)
@@ -310,7 +350,11 @@ def test_the_edit_page_offers_a_photo_upload(client, db):
     assert picker["name"] == "photos"
     assert picker["accept"] == "image/jpeg,image/png"
     assert "multiple" in picker
-    assert "No photos yet." in client.get("/products/1/edit").text
+    # No second form to lose what is typed: the Edit form is the only one
+    # on the page that takes files.
+    page = client.get("/products/1/edit").text
+    assert [f for f in forms(page) if f.get("enctype") == "multipart/form-data"] == [form]
+    assert "No photos yet." in page
 
 
 def test_photos_uploaded_show_on_the_edit_page_and_are_served(client, db):
@@ -320,9 +364,10 @@ def test_photos_uploaded_show_on_the_edit_page_and_are_served(client, db):
 
     assert response.status_code == 303
     assert response.headers["location"] == (
-        "http://testserver/products/1/edit?photos=added#photos")
-    page = client.get("/products/1/edit?photos=added").text
+        "http://testserver/products/1/edit?saved=yes&photos=added")
+    page = client.get(response.headers["location"]).text
     assert "Photos added." in page
+    assert "Saved." in page
     rows = photos.product_photos(db, 1)
     assert img_sources(page) == [f"http://testserver/photos/{row['id']}"
                                  for row in rows]
@@ -336,6 +381,81 @@ def test_photos_uploaded_show_on_the_edit_page_and_are_served(client, db):
     assert opened(served.content).size == (1600, 1067)
 
 
+def test_what_was_typed_is_saved_with_the_photos(client, db):
+    # The reason the photos moved into the Edit form: a separate upload
+    # dropped whatever had been typed and not saved.
+    add_product(db, 1, quantity_received=1)
+
+    response = upload(client, ("a.jpg", jpeg()), name="Typed before the photos",
+                      details="Box included")
+
+    assert response.status_code == 303
+    (product,) = psells.all_products(db)
+    assert product["name"] == "Typed before the photos"
+    assert product["details"] == "Box included"
+    assert len(photos.product_photos(db, 1)) == 1
+
+
+def test_a_save_with_no_photo_chosen_saves_and_adds_nothing(client, db,
+                                                            photo_dir):
+    add_product(db, 1, quantity_received=1)
+
+    response = upload(client, name="Renamed")
+
+    assert response.status_code == 303
+    assert response.headers["location"] == (
+        "http://testserver/products/1/edit?saved=yes")
+    assert psells.all_products(db)[0]["name"] == "Renamed"
+    assert photos.product_photos(db, 1) == []
+    assert files(photo_dir) == []
+
+
+def test_listed_can_be_ticked_in_the_same_save_as_the_first_photos(
+        client, db, partner_rate):
+    add_product(db, 1, quantity_received=1, photos_required=True,
+                listed=False)
+    assert "Listed" not in psells.product_stage(psells.all_products(db)[0], False)
+
+    response = upload(client, ("a.jpg", jpeg()), listed="yes")
+
+    assert response.status_code == 303, response.text
+    assert psells.all_products(db)[0]["listed"] is True
+    assert len(photos.product_photos(db, 1)) == 1
+
+
+def test_a_save_refused_for_a_field_keeps_no_photo_and_no_file(client, db,
+                                                               photo_dir):
+    add_product(db, 1, quantity_received=1)
+
+    response = upload(client, ("a.jpg", jpeg()), name="Kept as typed",
+                      quantity_received="none")
+
+    assert response.status_code == 422
+    assert photos.product_photos(db, 1) == []
+    assert files(photo_dir) == []
+    assert psells.all_products(db)[0]["name"] == "Product 1"
+    assert paragraphs(response.text, "form-error")[0][0] == (
+        "Nothing was saved. Fix the fields marked below. The photos chosen "
+        "were not kept either; choose them again.")
+    assert 'value="Kept as typed"' in response.text
+
+
+def test_a_refused_photo_saves_nothing_and_keeps_what_was_typed(client, db,
+                                                                photo_dir):
+    add_product(db, 1, quantity_received=1)
+
+    response = upload(client, ("a.jpg", b"not a photo"), name="Kept as typed")
+
+    assert response.status_code == 422
+    assert photos.product_photos(db, 1) == []
+    assert files(photo_dir) == []
+    assert psells.all_products(db)[0]["name"] == "Product 1"
+    assert paragraphs(response.text, "error")[0][0] == (
+        "a.jpg is not a JPEG or PNG photo. Export it as JPEG and upload it "
+        "again. Nothing was saved; choose the photos again.")
+    assert 'value="Kept as typed"' in response.text
+
+
 def test_the_upload_form_works_with_its_hidden_token_alone(client, db):
     add_product(db, 1, quantity_received=1)
     form = upload_form(client)
@@ -343,9 +463,9 @@ def test_the_upload_form_works_with_its_hidden_token_alone(client, db):
                 if field.get("name") == FORM_TOKEN_FIELD]
     del client.headers[dependencies.FORM_TOKEN_HEADER]
 
-    response = client.post(form["action"], data={FORM_TOKEN_FIELD: token},
-                           files=[("photos", ("a.jpg", jpeg(), "image/jpeg"))],
-                           follow_redirects=False)
+    response = browser_post(client, form["action"],
+                            {**form_data(form), FORM_TOKEN_FIELD: token},
+                            [("a.jpg", jpeg())])
 
     assert response.status_code == 303
     assert len(photos.product_photos(db, 1)) == 1
@@ -353,40 +473,32 @@ def test_the_upload_form_works_with_its_hidden_token_alone(client, db):
 
 def test_an_upload_without_the_form_token_is_refused(client, db, photo_dir):
     add_product(db, 1, quantity_received=1)
+    form = upload_form(client)
     del client.headers[dependencies.FORM_TOKEN_HEADER]
 
-    response = client.post("/products/1/photos",
-                           files=[("photos", ("a.jpg", jpeg(), "image/jpeg"))])
+    response = browser_post(client, form["action"], form_data(form),
+                            [("a.jpg", jpeg())])
 
     assert response.status_code == 403
     assert photos.product_photos(db, 1) == []
     assert files(photo_dir) == []
 
 
-@pytest.mark.parametrize("named, sentence", [
-    ((), "Choose at least one photo."),
-    ((("a.jpg", b"not a photo"),),
-     "a.jpg is not a JPEG or PNG photo. Export it as JPEG and upload it again."),
-])
-def test_a_refused_upload_says_why_and_keeps_nothing(client, db, named,
-                                                     sentence):
-    add_product(db, 1, quantity_received=1)
-
-    response = upload(client, *named)
-
-    assert response.status_code == 422
-    assert (paragraphs(response.text, "form-error")[0][0]
-            == f"{sentence} No photo was added.")
-    assert photos.product_photos(db, 1) == []
-    # The product form is still there, filled in as stored.
-    assert 'value="Product 1"' in response.text
-
-
 def test_photos_for_a_product_that_does_not_exist_are_a_404(client, db):
-    response = client.post("/products/9/photos",
+    response = client.post("/products/9/edit",
                            files=[("photos", ("a.jpg", jpeg(), "image/jpeg"))])
 
     assert response.status_code == 404
+
+
+def test_the_separate_upload_address_is_gone(client, db, photo_dir):
+    add_product(db, 1, quantity_received=1)
+
+    response = client.post("/products/1/photos",
+                           files=[("photos", ("a.jpg", jpeg(), "image/jpeg"))])
+
+    assert response.status_code in (404, 405)
+    assert photos.product_photos(db, 1) == []
 
 
 def test_a_photo_that_does_not_exist_is_a_404(client, db):
@@ -509,4 +621,4 @@ def test_the_upload_hint_states_the_limits_photos_py_applies(client, db,
 
     page = " ".join(client.get("/products/1/edit").text.split())
 
-    assert "JPEG or PNG, up to 3 at a time, 8 MB each." in page
+    assert "JPEG or PNG, up to 3 at a time, 8 MB each, kept at 1600" in page

@@ -1564,7 +1564,7 @@ def test_listed_is_ticked_only_once_nothing_is_missing(db, partner_rate):
 
     assert refused.value.problems["listed"] == (
         "Tick Listed once the item has everything: it still needs "
-        "Marketplace price, listed price and photos.")
+        "listed price and photos.")
     assert view_row(db)["listed"] is False
 
 
@@ -1624,10 +1624,11 @@ def test_every_save_raises_the_version(db):
      False, "In progress"),
     ({"listed_price_cents": None, "marketplace_price_cents": 8000}, True,
      "In progress"),
-    ({}, True, "In progress"),  # no Marketplace price
-    # Everything but its photos.
-    ({"marketplace_price_cents": 8000}, False, "Needs photos"),
+    # Everything but its photos; the Marketplace price is optional (27
+    # November 2026).
+    ({}, False, "Needs photos"),
     # Everything.
+    ({}, True, "Ready to list"),
     ({"marketplace_price_cents": 8000}, True, "Ready to list"),
     # Listed is the tick, whatever else.
     ({"listed": True}, False, "Listed"),
@@ -1663,8 +1664,9 @@ def test_an_item_with_nothing_left_is_sold_or_returned(db, partner_rate):
     ({"retail_price_cents": None}, ["retail price"]),
     ({"partner_share_mode": "custom_amount",
       "partner_share_amount_cents": None}, ["partner cut"]),
-    ({"marketplace_price_cents": None, "listed_price_cents": None},
-     ["Marketplace price", "listed price"]),
+    ({"listed_price_cents": None}, ["listed price"]),
+    # Optional since 27 November 2026.
+    ({"marketplace_price_cents": None}, []),
     # Discontinued at retail, with its fixed payout, lacks nothing.
     ({"retail_price_cents": 0, "retail_discontinued": 1,
       "partner_share_mode": "custom_amount", "partner_share_amount_cents": 900},
@@ -1945,25 +1947,27 @@ def test_a_minimum_that_is_not_whole_cents_is_refused(monkeypatch, tmp_path,
         psells.minimum_listing_profit_cents()
 
 
-def worth(marketplace_price_cents, **overrides):
+def worth(listed_price_cents, **overrides):
     """A default-mode item with a $100.00 retail price, so a 40 percent
-    payout of $40.00."""
+    payout of $40.00, and a Marketplace price that no figure uses."""
     item = {"partner_share_mode": "default", "partner_share_percent": None,
             "partner_share_amount_cents": None, "retail_price_cents": 10000,
-            "marketplace_price_cents": marketplace_price_cents}
+            "marketplace_price_cents": 99900,
+            "listed_price_cents": listed_price_cents}
     item.update(overrides)
     return psells.listing_figures(item)
 
 
-@pytest.mark.parametrize("marketplace, profit, flagged", [
+@pytest.mark.parametrize("listed, profit, flagged", [
     (6000, 2000, False),
     (5500, 1500, False),   # exactly the minimum is worth listing
     (5499, 1499, True),
     (3000, -1000, True),
 ])
 def test_an_item_under_the_minimum_profit_is_not_worth_listing(
-        partner_rate, listing_minimum, marketplace, profit, flagged):
-    assert worth(marketplace) == {"payout": 4000, "profit": profit,
+        partner_rate, listing_minimum, listed, profit, flagged):
+    # The profit is at the listed price, not the Marketplace price.
+    assert worth(listed) == {"payout": 4000, "profit": profit,
                                   "not_worth_listing": flagged}
 
 
@@ -1973,17 +1977,17 @@ def test_no_minimum_flags_nothing(monkeypatch, partner_rate):
     assert worth(100)["not_worth_listing"] is False
 
 
-@pytest.mark.parametrize("marketplace, overrides", [
-    (None, {}),                             # no Marketplace price yet
+@pytest.mark.parametrize("listed, overrides", [
+    (None, {}),                             # no listed price yet
     (5000, {"retail_price_cents": None}),   # no payout yet
 ])
 def test_an_unknown_profit_is_never_flagged_and_reads_no_minimum(
-        monkeypatch, partner_rate, marketplace, overrides):
+        monkeypatch, partner_rate, listed, overrides):
     def unread():
         raise AssertionError("the minimum was read without a profit")
     monkeypatch.setattr(psells, "minimum_listing_profit_cents", unread)
 
-    figures = worth(marketplace, **overrides)
+    figures = worth(listed, **overrides)
 
     assert figures["profit"] is None
     assert figures["not_worth_listing"] is False

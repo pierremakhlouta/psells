@@ -97,7 +97,7 @@ async def parsed_form(request: Request):
 
 @router.get("/", response_class=HTMLResponse)
 def inventory_page(request: Request, connection: Connection, q: str = "",
-                   added: str = "", edited: str = "", sold: str = "",
+                   added: str = "", sold: str = "",
                    returned: str = "", paid: str = "", missing: str = ""):
     """Every product with a unit available, in one table, under the dashboard.
 
@@ -115,13 +115,14 @@ def inventory_page(request: Request, connection: Connection, q: str = "",
     and the whole inventory, which is said here rather than left to the fact
     that an empty string is found inside every string.
 
-    added, edited, sold and returned are the id of a product just added,
-    changed, sold or returned, and paid the id of a payment just recorded,
+    added, sold and returned are the id of a product just added, sold or
+    returned, and paid the id of a payment just recorded,
     carried here by the redirect after a form. Each is read as text and matched against
     the ids that exist, so a typed ?added=abc or an id that does not exist
     shows nothing rather than an error or a false message. They are looked up
-    among every product, not only those in stock, so a sale of the last unit,
-    or an edit made from the out-of-stock page, is still confirmed. When the
+    among every product, not only those in stock, so a sale of the last unit
+    is still confirmed. An edit stays on the item's page and says so there
+    (27 November 2026), so it is not among them. When the
     product named is not in stock, the page says so and links to where it is.
 
     The dashboard is never narrowed by a search. It describes the business,
@@ -146,7 +147,7 @@ def inventory_page(request: Request, connection: Connection, q: str = "",
         return next((product for product in everything
                      if str(product["id"]) == product_id), None)
 
-    confirmed = [named(added), named(edited), named(sold), named(returned)]
+    confirmed = [named(added), named(sold), named(returned)]
     in_stock_ids = {product["id"] for product in in_stock}
     now_out_of_stock = next(
         (product for product in confirmed
@@ -174,9 +175,8 @@ def inventory_page(request: Request, connection: Connection, q: str = "",
             "inventory": inventory,
             "q": term,
             "added": confirmed[0],
-            "edited": confirmed[1],
-            "sold": confirmed[2],
-            "returned": confirmed[3],
+            "sold": confirmed[1],
+            "returned": confirmed[2],
             "now_out_of_stock": now_out_of_stock,
             "paid": payment_recorded,
             # Set by go_to_product when the ID typed was no product's: a
@@ -473,7 +473,7 @@ PHOTO_NOTICES = {
 
 def product_form(request, connection, values, problems, status_code=200,
                  product=None, photo_problem=None, changed_meanwhile=False,
-                 preview=None):
+                 preview=None, photos_dropped=False):
     """The product form, for adding or for editing one product.
 
     Empty, filled from the stored product, or as it was typed, with a sentence
@@ -484,9 +484,10 @@ def product_form(request, connection, values, problems, status_code=200,
     typed: the payout and profit shown are the ones saved. preview is
     listing_preview's answer when Generate listing was pressed: the listing
     the typed text would make, nothing saved. The page also
-    carries the product's photos, with the upload form and photo_problem, the
-    sentence for an upload refused, and a notice chosen by a fixed word in
-    the address after a photo change.
+    carries the product's photos and photo_problem, the sentence for photos
+    refused; photos_dropped says photos were chosen with a save refused for
+    its fields, so they were not kept either. saved and a photo notice are
+    chosen by fixed words in the address after a save or a photo change.
     """
     back = came_from(request)
     if product is None:
@@ -512,6 +513,9 @@ def product_form(request, connection, values, problems, status_code=200,
          "photos": [] if product is None
          else photos.product_photos(connection, product["id"]),
          "photo_problem": photo_problem,
+         "photos_dropped": photos_dropped,
+         "saved": product is not None
+         and request.query_params.get("saved") == "yes",
          "changed_meanwhile": changed_meanwhile,
          "back": back,
          "preview": preview,
@@ -636,13 +640,23 @@ def edit_product_submit(request: Request, connection: Connection,
                         product_id: int,
                         form: Annotated[ProductForm, Form()],
                         sent: Annotated[FormData, Depends(parsed_form)]):
-    """Save every field, or show the form again with every problem.
+    """Save every field and any photos chosen with them, or show the form
+    again with every problem.
 
     A field that arrives empty was emptied on purpose, because the form opened
     filled in: emptied notes are cleared, and an emptied required field is
     refused. That is the opposite of the command line, where Enter keeps the
-    current value, and it was decided that way. Success redirects with 303,
-    as adding does.
+    current value, and it was decided that way.
+
+    The photos travel in this form, not one of their own, since a separate
+    upload lost whatever had been typed and not saved (27 November 2026).
+    They and the fields are kept together or not at all, the photos first so
+    that ticking Listed in the same save sees them; see add_photos'
+    along_with. A refusal of either keeps nothing, and the photos have to be
+    chosen again: a browser never refills a file input.
+
+    Success redirects with 303 back to this item's page, saying so, or to the
+    page the edit was opened from when the address names one (came_from).
     """
     product = find_product(connection, product_id)
 
@@ -652,12 +666,23 @@ def edit_product_submit(request: Request, connection: Connection,
     fields = form.model_dump()
     if sent.get("generate") == "yes":
         return generated(request, connection, fields, product)
+    uploads = chosen_photos(sent)
+
+    def save():
+        psells.update_product_from_text(connection, product_id, fields)
 
     try:
-        psells.update_product_from_text(connection, product_id, fields)
+        if uploads:
+            photos.add_photos(connection, product_id, uploads, along_with=save)
+        else:
+            save()
     except psells.ProductError as refused:
         return product_form(request, connection, fields, refused.problems,
-                            status_code=422, product=product)
+                            status_code=422, product=product,
+                            photos_dropped=bool(uploads))
+    except photos.PhotoError as refused:
+        return product_form(request, connection, fields, {}, status_code=422,
+                            product=product, photo_problem=str(refused))
     except psells.ChangedMeanwhile:
         # The form again, as the product is now, with the newer version: a
         # save from it is checked against what was just shown.
@@ -673,11 +698,10 @@ def edit_product_submit(request: Request, connection: Connection,
                 done="saved"),
             status_code=303)
 
-    return RedirectResponse(
-        request.url_for("inventory_page").include_query_params(
-            edited=product_id),
-        status_code=303,
-    )
+    saved = request.url_for("edit_product_page", product_id=product_id)
+    saved = (saved.include_query_params(saved="yes", photos="added")
+             if uploads else saved.include_query_params(saved="yes"))
+    return RedirectResponse(saved, status_code=303)
 
 
 # Recording a sale ------------------------------------------------------------
@@ -889,38 +913,6 @@ def add_payment_submit(request: Request, connection: Connection,
 
 
 # Photos ----------------------------------------------------------------------
-
-@router.post("/products/{product_id:int}/photos", response_class=HTMLResponse)
-def add_photos_submit(request: Request, connection: Connection,
-                      product_id: int,
-                      form: Annotated[FormData, Depends(parsed_form)]):
-    """Keep the photos chosen, or show the Edit page again with why not.
-
-    The files are read by chosen_photos. nginx allows this address, and the
-    add form's, a larger body than the rest, and still refuses an upload over
-    the limits before the app sees it.
-    """
-    product = find_product(connection, product_id)
-
-    if product is None:
-        return not_found(request, product_id)
-
-    uploads = chosen_photos(form)
-
-    try:
-        photos.add_photos(connection, product_id, uploads)
-    except photos.PhotoError as refused:
-        return product_form(request, connection,
-                            psells.product_form_text(product), {},
-                            status_code=422, product=product,
-                            photo_problem=str(refused))
-
-    return RedirectResponse(
-        str(request.url_for("edit_product_page", product_id=product_id)
-            .include_query_params(photos="added")) + "#photos",
-        status_code=303,
-    )
-
 
 @router.get("/photos/{photo_id:int}")
 def photo_file(connection: Connection, photo_id: int):

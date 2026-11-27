@@ -792,17 +792,20 @@ def price_drops(connection):
 def listing_figures(product):
     """What listing one unit of this item would leave, in cents.
 
-    payout is partner_share_for's cut. profit is the average Marketplace price
-    less that payout, None until both are known. not_worth_listing is true
-    when the profit is under minimum_listing_profit_cents, and never while the
-    profit is unknown or no minimum is set. The config file is read for the
-    minimum only once there is a profit to compare.
+    payout is partner_share_for's cut. profit is the listed price less that
+    payout, None until both are known. Until 27 November 2026 it was the
+    average Marketplace price less the payout; Pierre found that figure no
+    use once the price is set, and the Marketplace price is optional now.
+    not_worth_listing is true when the profit is under
+    minimum_listing_profit_cents, and never while the profit is unknown or
+    no minimum is set. The config file is read for the minimum only once
+    there is a profit to compare.
     """
     payout = partner_share_for(product)
-    marketplace = product["marketplace_price_cents"]
+    listed = product["listed_price_cents"]
 
-    profit = (None if payout is None or marketplace is None
-              else marketplace - payout)
+    profit = (None if payout is None or listed is None
+              else listed - payout)
 
     minimum = None if profit is None else minimum_listing_profit_cents()
 
@@ -888,9 +891,10 @@ def missing_information(product):
 
     The category, name and quantity are always there. The rest: a condition,
     a retail price (or discontinued at retail), a partner cut that can be
-    worked out, the average Marketplace price and the listed price. Notes,
-    details and Instagram never count. A missing retail price is said once,
-    not again as the cut it leaves unknown.
+    worked out, and the listed price. Notes, details, Instagram and the
+    Marketplace price never count; the Marketplace price did until 27
+    November 2026, when Pierre made it optional. A missing retail price is
+    said once, not again as the cut it leaves unknown.
     """
     missing = []
     if product["condition"] is None:
@@ -899,8 +903,6 @@ def missing_information(product):
         missing.append("retail price")
     elif partner_share_for(product) is None:
         missing.append("partner cut")
-    if product["marketplace_price_cents"] is None:
-        missing.append("Marketplace price")
     if product["listed_price_cents"] is None:
         missing.append("listed price")
     return missing

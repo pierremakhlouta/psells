@@ -34,7 +34,7 @@ INSERT INTO conditions (name, position) VALUES ('Open box', 2) ON CONFLICT DO NO
 INSERT INTO conditions (name, position) VALUES ('Like new', 3) ON CONFLICT DO NOTHING;
 INSERT INTO conditions (name, position) VALUES ('Used', 4) ON CONFLICT DO NOTHING;
 INSERT INTO conditions (name, position) VALUES ('Damaged', 5) ON CONFLICT DO NOTHING;
-INSERT INTO listing_templates (platform, body) VALUES ('facebook', '{name}.
+INSERT INTO listing_templates (platform, body) VALUES ('facebook', '{name}
 
 Retail price: {retail}
 My price: {price}

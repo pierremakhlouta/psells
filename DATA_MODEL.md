@@ -462,7 +462,8 @@ then Sold or Returned once no stock is left. The stage is computed by
 `product_stage`, never stored: Listed once `listed` is ticked; otherwise In
 progress while `missing_information` names anything (the condition, the
 retail price or retail-discontinued, a partner payout that can be worked
-out, the Marketplace price, the listed price), Needs photos while only a
+out, the listed price; the Marketplace price is optional since 27
+November 2026), Needs photos while only a
 photo is missing for an item with `photos_required`, and Ready to list with
 everything. Listed is ticked only on an item that lacks nothing, and a
 listed item keeps its listed price (the `listed_rules` constraint holds
