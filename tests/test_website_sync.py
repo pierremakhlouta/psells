@@ -13,7 +13,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import website
-from helpers import add_product
+import psycopg
+
+from helpers import TEST_DATABASE_URL, add_product, add_sale
 from test_website import add_photo, fresh_hashes, website_item  # noqa: F401
 
 NOW = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
@@ -78,7 +80,8 @@ def sleeps():
 
 
 def send(db, site, sleeps):
-    return website.sync_once(site, website.build_snapshot(db, NOW), sleeps)
+    return website.sync_once(site, lambda: website.build_snapshot(db, NOW),
+                             sleeps)
 
 
 # The settings: off unless both are set -----------------------------------------
@@ -367,6 +370,153 @@ def test_a_strange_error_code_is_not_repeated(db, sleeps):
     site = FakeSite(reply(400, "<script>" + SECRET))
 
     assert send(db, site, sleeps).message == "400 error"
+
+
+# A retry sends what the database holds then -------------------------------------
+
+class SellDuring(Sleeps):
+    """A sleep during which the last unit of an item is sold."""
+
+    def __init__(self, db, product_id):
+        super().__init__()
+        self.db, self.product_id = db, product_id
+
+    def __call__(self, seconds):
+        super().__call__(seconds)
+        if len(self) == 1:
+            add_sale(self.db, 99, self.product_id, 1)
+
+
+def posted_ids(site):
+    return [[item["id"] for item in json.loads(post[2])["items"]]
+            for post in site.posts()]
+
+
+@pytest.mark.parametrize("trouble", [
+    reply(500, "server_error"),
+    reply(429, "rate_limited", {"Retry-After": "600"}),
+    website.SiteUnreachable("no answer from the site"),
+])
+def test_an_item_sold_during_a_backoff_is_not_in_the_retry(db, trouble):
+    for product_id in (1, 2):
+        website_item(db, product_id, quantity_received=1)
+    sleeps = SellDuring(db, 1)
+    site = FakeSite(trouble, known=website.build_snapshot(db, NOW).photo_paths)
+
+    outcome = send(db, site, sleeps)
+
+    assert posted_ids(site) == [["1", "2"], ["2"]]
+    assert (outcome.result, outcome.item_count) == ("applied", 1)
+    # The next cycle compares with what was sent last, not what was first
+    # built, so the sale is not sent a second time as a change.
+    assert outcome.fingerprint == website.build_snapshot(db, NOW).fingerprint
+
+
+def test_after_a_retry_the_next_cycle_compares_with_what_was_sent(db, capsys):
+    # The sale went out with the retry, so the next cycle has no change to
+    # send; it would, if it compared with the snapshot built before the wait.
+    for product_id in (1, 2):
+        website_item(db, product_id, quantity_received=1)
+    site = FakeSite(reply(500, "server_error"),
+                    known=website.build_snapshot(db, NOW).photo_paths)
+    state = website.State()
+    website.run_cycle(db, site, state, NOW, SellDuring(db, 1))
+
+    assert website.run_cycle(db, site, state, NOW + timedelta(minutes=1),
+                             Sleeps()) is None
+    assert len(site.posts()) == 2
+
+
+def test_an_item_sold_while_a_photo_upload_waits_is_not_in_the_resend(db):
+    known = website_item(db, 1, quantity_received=1)
+    waiting = website_item(db, 2, quantity_received=1)
+    sleeps = SellDuring(db, 2)
+    site = FakeSite(reply(409, "photos_missing", missing=[waiting]),
+                    reply(500, "server_error"), known={known})
+
+    outcome = send(db, site, sleeps)
+
+    assert sleeps == [30]
+    assert posted_ids(site) == [["1", "2"], ["1"]]
+    assert outcome.result == "applied"
+
+
+def test_a_retry_with_nothing_left_sends_an_empty_snapshot_confirmed(db):
+    website_item(db, 1, quantity_received=1)
+    sleeps = SellDuring(db, 1)
+    site = FakeSite(reply(500, "server_error"),
+                    known=website.build_snapshot(db, NOW).photo_paths)
+
+    send(db, site, sleeps)
+
+    assert json.loads(site.posts()[1][2]) == {
+        **json.loads(site.posts()[1][2]), "items": [], "confirm_empty": True}
+
+
+# One sync at a time -------------------------------------------------------------
+
+class TriggerDuring(Sleeps):
+    """A sleep during which another cycle is started, as a change or the
+    heartbeat would start one."""
+
+    def __init__(self, start):
+        super().__init__()
+        self.start, self.results = start, []
+
+    def __call__(self, seconds):
+        super().__call__(seconds)
+        self.results.append(self.start())
+
+
+def test_a_trigger_during_a_backoff_starts_no_second_sync(db, capsys):
+    website_item(db, 1)
+    site = FakeSite(reply(500, "server_error"), reply(500, "server_error"),
+                    known=website.build_snapshot(db, NOW).photo_paths)
+    later = NOW + timedelta(hours=1)
+    sleeps = TriggerDuring(lambda: website.run_cycle(
+        db, site, website.State(), later, Sleeps()))
+
+    outcome = website.run_cycle(db, site, website.State(), NOW, sleeps)
+
+    assert sleeps.results == [None, None]
+    assert len(site.posts()) == 3          # the one sync's three tries
+    assert outcome.result == "applied"
+    assert capsys.readouterr().out.count("applied") == 1
+
+
+def test_a_sync_in_another_process_holds_this_one_off(db, capsys):
+    website_item(db, 1)
+    site = FakeSite()
+    with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as other:
+        other.execute("SELECT pg_advisory_lock(%s)", (website.LOCK_KEY,))
+
+        assert website.run_cycle(db, site, website.State(), NOW, Sleeps()) is None
+        assert site.requests == []
+
+        other.execute("SELECT pg_advisory_unlock(%s)", (website.LOCK_KEY,))
+
+    assert website.run_cycle(db, site, website.State(), NOW,
+                             Sleeps()).result == "applied"
+
+
+def test_a_finished_or_failed_cycle_lets_the_next_one_run(db, monkeypatch,
+                                                          capsys):
+    website_item(db, 1)
+    state = website.State()
+    website.run_cycle(db, FakeSite(), state, NOW, Sleeps())
+
+    def broken(*args):
+        raise RuntimeError("the database went away")
+    with monkeypatch.context() as patch:
+        patch.setattr(website, "build_snapshot", broken)
+        with pytest.raises(RuntimeError):
+            website.run_cycle(db, FakeSite(), website.State(), NOW, Sleeps())
+
+    assert website.run_cycle(db, FakeSite(), website.State(), NOW,
+                             Sleeps()).result == "applied"
+    assert db.execute("SELECT count(*) AS n FROM pg_locks WHERE "
+                      "locktype = 'advisory' AND pid = pg_backend_pid()"
+                      ).fetchone()["n"] == 0
 
 
 # When the next attempt is due ---------------------------------------------------

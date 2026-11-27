@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -366,11 +367,14 @@ class Outcome:
     attempt: "change" (a different snapshot, or the heartbeat), "heartbeat"
     only (a 401, or a site that kept failing: never a loop), or "new
     snapshot" only (a 400: the same snapshot would be refused again).
+    fingerprint is that of the last snapshot built in the attempt, the one
+    the next cycle's snapshot is compared with.
     """
     result: str
     message: str
     item_count: int | None = None
     wait: str = "change"
+    fingerprint: str | None = None
 
 
 def _error_code(reply):
@@ -394,33 +398,40 @@ def _retry_after(reply):
     return min(int(value), RETRY_AFTER_MAX) if value.isdigit() else RETRY_AFTER_DEFAULT
 
 
-class _GaveUp(Exception):
-    def __init__(self, message):
-        super().__init__(message)
-        self.message = message
+class _Ended(Exception):
+    """Ends an attempt early with its Outcome."""
+
+    def __init__(self, outcome):
+        super().__init__(outcome.message)
+        self.outcome = outcome
 
 
-def _send(site, sleep, method, path, body, content_type):
+def _send(site, sleep, method, path, content_type, body_for):
     """One request, waited out through 429s and tried again through 500s and
-    silences. Any other reply is returned as it is."""
+    silences. Any other reply is returned as it is.
+
+    body_for is called for every try, so a snapshot sent again after a wait
+    is built again first: an item sold during a ten-minute backoff is not
+    put back on the site by the retry.
+    """
     backoff = list(BACKOFF_SECONDS)
     rate_limited = 0
     while True:
         try:
-            reply = site.request(method, path, body, content_type)
+            reply = site.request(method, path, body_for(), content_type)
         except SiteUnreachable as error:
             if not backoff:
-                raise _GaveUp(str(error)) from None
+                raise _Ended(Outcome("failed", str(error), wait="heartbeat")) from None
             sleep(backoff.pop(0))
             continue
         if reply.status == 429:
             rate_limited += 1
             if rate_limited > RATE_LIMIT_TRIES:
-                raise _GaveUp(_describe(reply))
+                raise _Ended(Outcome("failed", _describe(reply), wait="heartbeat"))
             sleep(_retry_after(reply))
         elif reply.status >= 500:
             if not backoff:
-                raise _GaveUp(_describe(reply))
+                raise _Ended(Outcome("failed", _describe(reply), wait="heartbeat"))
             sleep(backoff.pop(0))
         else:
             return reply
@@ -428,26 +439,25 @@ def _send(site, sleep, method, path, body, content_type):
 
 def _upload(site, sleep, snapshot, missing):
     """PUT each photo the site asked for, the stored JPEG's bytes as they
-    are. Returns None when every one is stored, or the Outcome that ends the
-    attempt."""
+    are. Raises _Ended with the Outcome that ends the attempt, if one does."""
     for digest in missing:
         path = snapshot.photo_paths.get(digest) if isinstance(digest, str) else None
         if path is None:
-            return Outcome("failed", "409 photos_missing: the site asked for a "
-                           "photo not in this snapshot", wait="new snapshot")
+            raise _Ended(Outcome("failed", "409 photos_missing: the site asked "
+                                 "for a photo not in this snapshot",
+                                 wait="new snapshot"))
         with open(path, "rb") as f:
             data = f.read()
         if hashlib.sha256(data).hexdigest() != digest:
             # Replaced since it was hashed: the next snapshot hashes it again.
             _hashes.clear()
-            return Outcome("failed", "a photo changed while it was being sent")
-        reply = _send(site, sleep, "PUT", f"/api/sync/photos/{digest}", data,
-                      "image/jpeg")
+            raise _Ended(Outcome("failed", "a photo changed while it was being sent"))
+        reply = _send(site, sleep, "PUT", f"/api/sync/photos/{digest}",
+                      "image/jpeg", lambda: data)
         if reply.status not in (200, 201):
-            return Outcome("failed", f"photo upload: {_describe(reply)}",
-                           wait="heartbeat" if reply.status == 401
-                           else "new snapshot")
-    return None
+            raise _Ended(Outcome("failed", f"photo upload: {_describe(reply)}",
+                                 wait="heartbeat" if reply.status == 401
+                                 else "new snapshot"))
 
 
 def _left_out_text(snapshot):
@@ -455,39 +465,57 @@ def _left_out_text(snapshot):
                      for item_id, reason in snapshot.left_out)
 
 
-def sync_once(site, snapshot, sleep=time.sleep):
-    """Send one snapshot through the whole flow and say what it came to."""
-    if not snapshot.sendable:
-        return Outcome("failed", "not sent: every website item was left out. "
-                       + _left_out_text(snapshot), wait="new snapshot")
+def sync_once(site, build, sleep=time.sleep, first=None):
+    """Send the website items through the whole flow and say what it came to.
 
-    body = json.dumps(snapshot.body, ensure_ascii=False).encode()
+    build() makes a snapshot from the database as it is at that moment, and
+    is called before every POST, the first excepted when first is given:
+    after a wait, and after the photos a 409 asked for, which may themselves
+    have waited. So what reaches the site is never older than the last wait.
+    The site changes nothing on a 409, so the snapshot sent after one may be
+    newer than the one it answered; any photo it lacks is asked for again.
+    """
+    latest = None
+
+    def snapshot_body():
+        nonlocal latest, first
+        latest, first = (first or build()), None
+        if not latest.sendable:
+            raise _Ended(Outcome("failed",
+                                 "not sent: every website item was left out. "
+                                 + _left_out_text(latest),
+                                 wait="new snapshot"))
+        return json.dumps(latest.body, ensure_ascii=False).encode()
+
+    def ended(outcome):
+        outcome.fingerprint = latest.fingerprint if latest else None
+        return outcome
+
     try:
         for _ in range(POSTS_PER_ATTEMPT):
-            reply = _send(site, sleep, "POST", "/api/sync", body,
-                          "application/json")
+            reply = _send(site, sleep, "POST", "/api/sync", "application/json",
+                          snapshot_body)
             if reply.status == 200 and reply.data.get("status") == "applied":
                 count = reply.data.get("item_count")
-                return Outcome("applied", _left_out_text(snapshot),
-                               count if isinstance(count, int) else
-                               len(snapshot.body["items"]))
+                return ended(Outcome("applied", _left_out_text(latest),
+                                     count if isinstance(count, int) else
+                                     len(latest.body["items"])))
             if reply.status == 409 and reply.data.get("error") == "photos_missing":
                 missing = reply.data.get("missing")
                 if not isinstance(missing, list) or not missing:
-                    return Outcome("failed", _describe(reply), wait="new snapshot")
-                ended = _upload(site, sleep, snapshot, missing)
-                if ended is not None:
-                    return ended
+                    return ended(Outcome("failed", _describe(reply),
+                                         wait="new snapshot"))
+                _upload(site, sleep, latest, missing)
                 continue
             # 400, 401, 413 and the rest: sending it again unchanged would
             # be refused the same way.
-            return Outcome("failed", _describe(reply),
-                           wait="heartbeat" if reply.status == 401
-                           else "new snapshot")
-        return Outcome("failed", "409 photos_missing: still missing after "
-                       "uploading them", wait="heartbeat")
-    except _GaveUp as gave_up:
-        return Outcome("failed", gave_up.message, wait="heartbeat")
+            return ended(Outcome("failed", _describe(reply),
+                                 wait="heartbeat" if reply.status == 401
+                                 else "new snapshot"))
+        return ended(Outcome("failed", "409 photos_missing: still missing "
+                             "after uploading them", wait="heartbeat"))
+    except _Ended as stop:
+        return ended(stop.outcome)
 
 
 @dataclass
@@ -532,16 +560,40 @@ def record_status(connection, outcome, now):
              outcome.message[:MESSAGE_LIMIT], outcome.item_count))
 
 
+# Only one sync runs at a time: this lock within the process, and a
+# PostgreSQL advisory lock across processes, so a second container, or a run
+# by hand beside the service, waits its turn rather than sending too. A cycle
+# that finds either taken sends nothing; the next one uses the latest data.
+_running = threading.Lock()
+LOCK_KEY = 0x7053656C6C735765   # "pSellsWe": any fixed number, PSells' own
+
+
 def run_cycle(connection, site, state, now=None, sleep=time.sleep):
     """One cycle: build the snapshot, and send it if it is due. Returns the
-    Outcome, or None when nothing was sent."""
+    Outcome, or None when nothing was sent, a sync already running included."""
+    if not _running.acquire(blocking=False):
+        return None
+    try:
+        if not connection.execute("SELECT pg_try_advisory_lock(%s) AS got",
+                                  (LOCK_KEY,)).fetchone()["got"]:
+            return None
+        try:
+            return _cycle(connection, site, state, now, sleep)
+        finally:
+            connection.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
+    finally:
+        _running.release()
+
+
+def _cycle(connection, site, state, now, sleep):
     now = now or datetime.now(timezone.utc)
     snapshot = build_snapshot(connection, now)
     if not due(state, snapshot, now):
         return None
-    outcome = sync_once(site, snapshot, sleep)
+    outcome = sync_once(site, lambda: build_snapshot(connection), sleep,
+                        first=snapshot)
     record_status(connection, outcome, now)
-    state.fingerprint = snapshot.fingerprint
+    state.fingerprint = outcome.fingerprint
     state.attempted_at = now
     state.wait = outcome.wait
     print(f"{now:%Y-%m-%d %H:%M:%S}  {outcome.result}"
