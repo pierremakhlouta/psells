@@ -349,7 +349,12 @@ itself:
   and pin it in compose.aws.yaml and agent.yml together. Dependabot proposes
   patch releases only, so a minor one (as v1.22.0 was) is moved by hand. A
   Python base image's fixable Debian flaw goes on the `--only-upgrade` line
-  in both Dockerfiles until the image is rebuilt with it.
+  in both Dockerfiles until the image is rebuilt with it. A flaw in Python
+  itself with no release yet is the one case for
+  `.github/grype-exceptions.yaml` (see the file): one CVE, one version, and
+  an expiry date after which the scan fails again. When Python 3.14.11 is
+  out, move both Dockerfiles to it and delete that file and its `config:`
+  line in image.yml in the same commit; a test fails until both go.
 - **Dependabot's monthly pull requests**: patch releases only. Merge one
   whose checks pass. A minor or major version (a new Python, nginx's next
   stable line) is a change made on purpose, on a branch, not a pull request.

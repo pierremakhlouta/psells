@@ -22,13 +22,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Debian's security fixes for packages the pinned base image carries in an
 # older, vulnerable version. In October 2026 it was libpcre2 and openssl,
 # until the Python image was rebuilt with them; in November 2026, on
-# 3.14.10, zlib1g, with two high-severity flaws fixed in deb13u1. The scan
+# 3.14.10, zlib1g, with two high-severity flaws fixed in deb13u1, and on
+# 27 November libc6 and libc-bin, fixed in 2.41-12+deb13u5. The scan
 # in image.yml fails on a fixable high one. --only-upgrade changes nothing that
 # is not already installed. The package lists are removed again so they are
 # not carried in the image. Remove a name here once the base image has its fix.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade \
-        zlib1g \
+        zlib1g libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # The server runs as an ordinary user, not root, so a compromised process gets

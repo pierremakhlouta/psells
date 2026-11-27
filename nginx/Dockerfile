@@ -13,6 +13,6 @@
 # read-only by compose.yaml, as before. CI builds, scans and publishes this
 # image beside the app's, as ghcr.io/pierremakhlouta/psells:nginx-<commit>.
 # Dependabot watches the FROM line.
-FROM nginx:1.30.6-alpine-slim@sha256:e2355aa95529a7999dad94ddcb45a8768abf6fb0b204c93b1a3ffce477d7b893
+FROM nginx:1.30.7-alpine-slim@sha256:8c950211a641ec5b23f265450517001f6bcca533666120ebe36cb4cff3d00a55
 
 RUN apk upgrade --no-cache zlib pcre2 libssl3 libcrypto3

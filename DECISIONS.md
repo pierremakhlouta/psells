@@ -73,6 +73,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [A form token alongside the browser-label check, not instead of it](#a-form-token-alongside-the-browser-label-check-not)
 - [The demo's login is public, and its records are put back every night](#the-demos-login-is-public-and-its-records-reset-nightly)
 - [Other devices reach the Mac through Tailscale, not the Wi-Fi](#other-devices-reach-the-mac-through-tailscale-not-the-wi-fi)
+- [One dated scan exception, for a Python flaw no release fixes yet](#one-dated-scan-exception-for-a-python-flaw-no-release-fixes-yet)
 
 ### Containers and the Mac
 
@@ -957,7 +958,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   runbook. What remains to call him back is listed in the runbook, "When
   something calls you back". The choices Claude made while building Phase 15
   without stopping to ask were listed for him and accepted.
-  *Later replaced, in whole or in part: [The agent's scan does not hold back a deploy](#the-agents-scan-does-not-hold-back-a-deploy).*
+  *Later replaced, in whole or in part: [The agent's scan does not hold back a deploy](#the-agents-scan-does-not-hold-back-a-deploy), [One dated scan exception, for a Python flaw no release fixes yet](#one-dated-scan-exception-for-a-python-flaw-no-release-fixes-yet).*
 
 - <a id="an-item-is-listed-when-pierre-says-so"></a>**An item is listed when Pierre says so.**
   Using PSells, Pierre wanted the pipeline to say what he has to do next:
@@ -1055,3 +1056,18 @@ readable; they are in its history in git, up to commit 7ecee20.
   in the same save; and saving stays on the item's page, saying Saved,
   rather than going to the inventory, except from Price drops, which it
   still returns to.
+
+- <a id="one-dated-scan-exception-for-a-python-flaw-no-release-fixes-yet"></a>**One dated scan exception, for a Python flaw no release fixes yet.**
+  On 27 November 2026 the scan found five critical flaws in nginx 1.30.6,
+  fixed in 1.30.7, and a high one in glibc, fixed in Debian; both were
+  moved to the same day. But one high flaw remained in Python 3.14.10
+  itself, CVE-2026-119170, fixed in a 3.14.11 that Python had not
+  released, and while the scan failed no deploy could reach the demo, which
+  is on the internet and was still serving the flawed nginx. Pierre chose a
+  single dated exception over pausing the demo or leaving it: that one CVE,
+  in that one package and version, skipped by the app job's failing scan
+  only, in `.github/grype-exceptions.yaml`, with an expiry of 31 December
+  2026 that both a step in `image.yml` and a test enforce. A test also
+  fails as soon as either Dockerfile moves off 3.14.10, so the exception
+  leaves in the commit that brings 3.14.11. The listing step still prints
+  the flaw every run.

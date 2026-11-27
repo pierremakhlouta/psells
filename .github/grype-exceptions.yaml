@@ -1,0 +1,23 @@
+# The one vulnerability the failing image scan skips, in image.yml's app job:
+# as narrow as Grype allows, one CVE in one package at one version, so any
+# other flaw, or the same one in another version, still fails the scan. The
+# listing step before it still prints everything. Pierre chose this on 27
+# November 2026 rather than leave the public demo on nginx 1.30.6, whose five
+# critical flaws 1.30.7 fixes, while every deploy waited on Python.
+#
+# expires: 2026-12-31
+#
+# CVE-2026-119170, high, in Python 3.14.10 itself (the interpreter the
+# official python:3.14.10-slim image builds from source), fixed in 3.14.11,
+# which Python had not released on 27 November 2026; nothing in Debian or the
+# Dockerfile can patch it. Remove this file, and the config line in
+# image.yml, in the commit that moves both Dockerfiles to Python 3.14.11:
+# test_container.py fails while this names a version neither Dockerfile
+# uses. From the date above the scan fails until this file is dealt with.
+
+ignore:
+  - vulnerability: CVE-2026-119170
+    package:
+      name: python
+      version: 3.14.10
+      type: binary

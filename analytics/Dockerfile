@@ -20,7 +20,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # test holds the two lines equal.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade \
-        zlib1g \
+        zlib1g libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/*
 
 # Its own user, never root, and not the app's.
