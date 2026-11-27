@@ -22,9 +22,13 @@ import hashlib
 import json
 import os
 import re
+import time
 import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import photos
 
@@ -233,3 +237,314 @@ def build_snapshot(connection, now=None):
 
     return Snapshot(body=body, photo_paths=photo_paths, left_out=left_out,
                     fingerprint=fingerprint)
+
+
+# Sending it ----------------------------------------------------------------------
+#
+# The flow is the sync contract's: POST the snapshot; on 409 photos_missing,
+# PUT each photo it names and POST the same snapshot again. Every step is
+# safe to repeat. The shared secret goes in the Authorization header and
+# nowhere else: never in an address, a log line, an error or the status row.
+
+HEARTBEAT = timedelta(minutes=15)
+# A 500, or no answer at all, is tried again after each of these, then left
+# until the next heartbeat.
+BACKOFF_SECONDS = (30, 120, 600)
+# A 429 is waited out as the site asks, within reason, this many times.
+RATE_LIMIT_TRIES = 3
+RETRY_AFTER_DEFAULT = 60
+RETRY_AFTER_MAX = 600
+# The snapshot is sent at most this many times in one attempt: once, and
+# again after each round of photos the site asked for.
+POSTS_PER_ATTEMPT = 3
+TIMEOUT_SECONDS = 30
+MIN_SECRET_LENGTH = 32
+# Plain http only to this machine, for testing against wrangler dev.
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "host.docker.internal"}
+ERROR_CODE = re.compile(r"[a-z_]{1,40}")
+MESSAGE_LIMIT = 500
+
+
+class SettingsError(ValueError):
+    """SITE_URL or SYNC_SECRET set, but not to something usable."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    site_url: str
+    # Kept out of repr, so printing the settings never prints the secret.
+    secret: str = field(repr=False)
+
+
+def load_settings(environ):
+    """The sync's settings, or None when it is off.
+
+    Off unless SITE_URL and SYNC_SECRET are both set, and always off on the
+    public demo (PSELLS_DEMO=1), which must never push anything, whatever
+    its environment holds. Raises SettingsError for a value that is set but
+    unusable; the message never repeats the secret.
+    """
+    if environ.get("PSELLS_DEMO", "") == "1":
+        return None
+    url = environ.get("SITE_URL", "").strip()
+    secret = environ.get("SYNC_SECRET", "").strip()
+    if not url or not secret:
+        return None
+
+    parts = urllib.parse.urlsplit(url)
+    local = parts.hostname in LOCAL_HOSTS
+    if parts.scheme != "https" and not (parts.scheme == "http" and local):
+        raise SettingsError("SITE_URL must start with https:// "
+                            "(http:// only for this machine)")
+    if (parts.username or parts.password or parts.query or parts.fragment
+            or parts.path not in ("", "/")):
+        raise SettingsError("SITE_URL must be the site's address alone, "
+                            "like https://psells.ca")
+    if len(secret) < MIN_SECRET_LENGTH:
+        raise SettingsError(f"SYNC_SECRET must be at least "
+                            f"{MIN_SECRET_LENGTH} characters")
+    return Settings(site_url=f"{parts.scheme}://{parts.netloc}", secret=secret)
+
+
+@dataclass
+class Reply:
+    status: int
+    headers: dict
+    data: dict
+
+
+class SiteUnreachable(OSError):
+    """No HTTP answer at all: refused, timed out, or the name not found."""
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    # A redirect would carry the Authorization header to wherever it points,
+    # so none is followed; it comes back as the reply it is.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Site:
+    """The website, over HTTP. Tests use a stand-in with the same request."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        self.opener = urllib.request.build_opener(_NoRedirects)
+
+    def request(self, method, path, body, content_type):
+        req = urllib.request.Request(
+            self.settings.site_url + path, data=body, method=method,
+            headers={"Authorization": f"Bearer {self.settings.secret}",
+                     "Content-Type": content_type,
+                     "Accept": "application/json",
+                     "User-Agent": "psells-website-sync"})
+        try:
+            with self.opener.open(req, timeout=TIMEOUT_SECONDS) as response:
+                return _reply(response.status, response.headers, response.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return _reply(error.code, error.headers, error.read())
+        except (urllib.error.URLError, OSError) as error:
+            reason = getattr(error, "reason", error)
+            raise SiteUnreachable(f"no answer from the site ({type(reason).__name__})") from None
+
+
+def _reply(status, headers, raw):
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    return Reply(status, dict(headers or {}),
+                 data if isinstance(data, dict) else {})
+
+
+@dataclass
+class Outcome:
+    """What one attempt came to.
+
+    result is "applied" or "failed". wait says what may trigger the next
+    attempt: "change" (a different snapshot, or the heartbeat), "heartbeat"
+    only (a 401, or a site that kept failing: never a loop), or "new
+    snapshot" only (a 400: the same snapshot would be refused again).
+    """
+    result: str
+    message: str
+    item_count: int | None = None
+    wait: str = "change"
+
+
+def _error_code(reply):
+    code = reply.data.get("error")
+    return code if isinstance(code, str) and ERROR_CODE.fullmatch(code) else "error"
+
+
+def _describe(reply):
+    """A failed reply as one short line: the status, the site's error code,
+    and for invalid_snapshot its first problem. Never a header."""
+    text = f"{reply.status} {_error_code(reply)}"
+    details = reply.data.get("details")
+    if isinstance(details, list) and details and isinstance(details[0], dict):
+        first = details[0]
+        text += f": {first.get('path', '')} {first.get('problem', '')}".rstrip()
+    return text[:MESSAGE_LIMIT]
+
+
+def _retry_after(reply):
+    value = str(reply.headers.get("Retry-After", reply.headers.get("retry-after", "")))
+    return min(int(value), RETRY_AFTER_MAX) if value.isdigit() else RETRY_AFTER_DEFAULT
+
+
+class _GaveUp(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+def _send(site, sleep, method, path, body, content_type):
+    """One request, waited out through 429s and tried again through 500s and
+    silences. Any other reply is returned as it is."""
+    backoff = list(BACKOFF_SECONDS)
+    rate_limited = 0
+    while True:
+        try:
+            reply = site.request(method, path, body, content_type)
+        except SiteUnreachable as error:
+            if not backoff:
+                raise _GaveUp(str(error)) from None
+            sleep(backoff.pop(0))
+            continue
+        if reply.status == 429:
+            rate_limited += 1
+            if rate_limited > RATE_LIMIT_TRIES:
+                raise _GaveUp(_describe(reply))
+            sleep(_retry_after(reply))
+        elif reply.status >= 500:
+            if not backoff:
+                raise _GaveUp(_describe(reply))
+            sleep(backoff.pop(0))
+        else:
+            return reply
+
+
+def _upload(site, sleep, snapshot, missing):
+    """PUT each photo the site asked for, the stored JPEG's bytes as they
+    are. Returns None when every one is stored, or the Outcome that ends the
+    attempt."""
+    for digest in missing:
+        path = snapshot.photo_paths.get(digest) if isinstance(digest, str) else None
+        if path is None:
+            return Outcome("failed", "409 photos_missing: the site asked for a "
+                           "photo not in this snapshot", wait="new snapshot")
+        with open(path, "rb") as f:
+            data = f.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            # Replaced since it was hashed: the next snapshot hashes it again.
+            _hashes.clear()
+            return Outcome("failed", "a photo changed while it was being sent")
+        reply = _send(site, sleep, "PUT", f"/api/sync/photos/{digest}", data,
+                      "image/jpeg")
+        if reply.status not in (200, 201):
+            return Outcome("failed", f"photo upload: {_describe(reply)}",
+                           wait="heartbeat" if reply.status == 401
+                           else "new snapshot")
+    return None
+
+
+def _left_out_text(snapshot):
+    return "; ".join(f"left out #{item_id}: {reason}"
+                     for item_id, reason in snapshot.left_out)
+
+
+def sync_once(site, snapshot, sleep=time.sleep):
+    """Send one snapshot through the whole flow and say what it came to."""
+    if not snapshot.sendable:
+        return Outcome("failed", "not sent: every website item was left out. "
+                       + _left_out_text(snapshot), wait="new snapshot")
+
+    body = json.dumps(snapshot.body, ensure_ascii=False).encode()
+    try:
+        for _ in range(POSTS_PER_ATTEMPT):
+            reply = _send(site, sleep, "POST", "/api/sync", body,
+                          "application/json")
+            if reply.status == 200 and reply.data.get("status") == "applied":
+                count = reply.data.get("item_count")
+                return Outcome("applied", _left_out_text(snapshot),
+                               count if isinstance(count, int) else
+                               len(snapshot.body["items"]))
+            if reply.status == 409 and reply.data.get("error") == "photos_missing":
+                missing = reply.data.get("missing")
+                if not isinstance(missing, list) or not missing:
+                    return Outcome("failed", _describe(reply), wait="new snapshot")
+                ended = _upload(site, sleep, snapshot, missing)
+                if ended is not None:
+                    return ended
+                continue
+            # 400, 401, 413 and the rest: sending it again unchanged would
+            # be refused the same way.
+            return Outcome("failed", _describe(reply),
+                           wait="heartbeat" if reply.status == 401
+                           else "new snapshot")
+        return Outcome("failed", "409 photos_missing: still missing after "
+                       "uploading them", wait="heartbeat")
+    except _GaveUp as gave_up:
+        return Outcome("failed", gave_up.message, wait="heartbeat")
+
+
+@dataclass
+class State:
+    """What the running sync remembers between cycles."""
+    fingerprint: str | None = None
+    attempted_at: datetime | None = None
+    wait: str = "change"
+
+
+def due(state, snapshot, now):
+    """Whether this cycle sends: on a change, and every HEARTBEAT anyway.
+    After a 400 only a different snapshot is sent; after a 401, or a site
+    that kept failing, nothing until the heartbeat, whatever changes."""
+    if state.attempted_at is None:
+        return True
+    changed = snapshot.fingerprint != state.fingerprint
+    heartbeat = now - state.attempted_at >= HEARTBEAT
+    if state.wait == "new snapshot":
+        return changed
+    if state.wait == "heartbeat":
+        return heartbeat
+    return changed or heartbeat
+
+
+def record_status(connection, outcome, now):
+    """Keep this attempt in website_sync_status's one row, for the home page.
+    applied_at moves only when the site applied a snapshot."""
+    with connection.transaction():
+        connection.execute(
+            "INSERT INTO website_sync_status "
+            "(id, attempted_at, applied_at, result, message, item_count) "
+            "VALUES (true, %s, CASE WHEN %s = 'applied' THEN %s::timestamptz END, "
+            "%s, %s, %s) "
+            "ON CONFLICT (id) DO UPDATE SET "
+            "attempted_at = EXCLUDED.attempted_at, "
+            "applied_at = COALESCE(EXCLUDED.applied_at, "
+            "website_sync_status.applied_at), "
+            "result = EXCLUDED.result, message = EXCLUDED.message, "
+            "item_count = EXCLUDED.item_count",
+            (now, outcome.result, now, outcome.result,
+             outcome.message[:MESSAGE_LIMIT], outcome.item_count))
+
+
+def run_cycle(connection, site, state, now=None, sleep=time.sleep):
+    """One cycle: build the snapshot, and send it if it is due. Returns the
+    Outcome, or None when nothing was sent."""
+    now = now or datetime.now(timezone.utc)
+    snapshot = build_snapshot(connection, now)
+    if not due(state, snapshot, now):
+        return None
+    outcome = sync_once(site, snapshot, sleep)
+    record_status(connection, outcome, now)
+    state.fingerprint = snapshot.fingerprint
+    state.attempted_at = now
+    state.wait = outcome.wait
+    print(f"{now:%Y-%m-%d %H:%M:%S}  {outcome.result}"
+          + (f"  {outcome.item_count} items" if outcome.item_count is not None else "")
+          + (f"  {outcome.message}" if outcome.message else ""), flush=True)
+    return outcome
