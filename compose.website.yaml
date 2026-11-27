@@ -1,0 +1,48 @@
+# The website sync, laid over compose.yaml on the Mac only:
+#
+#     docker compose -f compose.yaml -f compose.website.yaml up -d --build website-sync
+#
+# It sends psells.ca a snapshot of the website items whenever they change, and
+# every 15 minutes anyway; see website.py. A file of its own rather than a
+# service in compose.yaml, as compose.analytics.yaml is, for two reasons:
+# Compose reads every variable in a file it is given, so the role's required
+# password here would stop the real stack, its login job and its backup from
+# starting until every .env had one; and the AWS demo's deploy never names this
+# file, so the public demo has no sync to start. website.py refuses to send
+# with PSELLS_DEMO=1 as well, whatever its environment holds.
+#
+# start-stack.sh starts it at login once .env holds PSELLS_WEBSITE_PASSWORD.
+# It runs as built, so after changing the code rebuild it with the command
+# above.
+
+services:
+  website-sync:
+    # The app's own image: psells.py, photos.py and website.py, and nothing
+    # more to scan or patch.
+    build: .
+    command: ["python", "website.py"]
+    restart: unless-stopped
+    # A small init as process 1, so docker stop ends it at once rather than
+    # after ten seconds: Python as process 1 ignores SIGTERM.
+    init: true
+    environment:
+      # As psells_website, the role website-sync/create-role.sh makes: it can
+      # read the website columns and write its own status row, nothing else.
+      PSELLS_DATABASE_URL: "postgresql://psells_website:${PSELLS_WEBSITE_PASSWORD:?set PSELLS_WEBSITE_PASSWORD in .env}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}"
+      # Both optional, with :- and never :?: the sync is off unless both are
+      # set, and then sits idle rather than stopping the stack. From .env only;
+      # never written here, in the image or on a command line.
+      SITE_URL: "${SITE_URL:-}"
+      SYNC_SECRET: "${SYNC_SECRET:-}"
+    volumes:
+      # The photos, to hash and upload; read-only, it changes none.
+      - "photos:/photos:ro"
+    # Writes nothing of its own: no file, no privilege, no port.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy

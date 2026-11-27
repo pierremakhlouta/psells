@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import photos
+import psells
 
 # The ten fields of a website item, in the order the site lists them. The only
 # keys an item ever has; tests hold an item's keys equal to these.
@@ -600,3 +601,60 @@ def _cycle(connection, site, state, now, sleep):
           + (f"  {outcome.item_count} items" if outcome.item_count is not None else "")
           + (f"  {outcome.message}" if outcome.message else ""), flush=True)
     return outcome
+
+
+# The job ---------------------------------------------------------------------------
+#
+# Run by the website-sync service of compose.website.yaml: python website.py.
+
+POLL_SECONDS = 30
+
+
+def _say(text):
+    print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S}  {text}", flush=True)
+
+
+def main(environ=os.environ, connect=None, sleep=time.sleep, cycles=None):
+    """Poll the database every POLL_SECONDS and send when a cycle is due,
+    for ever, or for cycles cycles in a test.
+
+    Off, it sends nothing, ever, and sits idle rather than exiting, since
+    the service is restarted whenever it stops. A lost database is connected
+    to again on the next cycle; any other failure in a cycle is reported by
+    its kind, never its text, which could hold an address, and the next
+    cycle tries afresh.
+    """
+    connect = connect or psells.connect
+
+    try:
+        settings = load_settings(environ)
+    except SettingsError as error:
+        _say(f"website sync is off: {error}")
+        settings = None
+    else:
+        if settings is None:
+            _say("website sync is off: SITE_URL and SYNC_SECRET are not both set")
+    if settings is None:
+        while cycles is None or cycles > 0:
+            sleep(POLL_SECONDS * 60)
+            cycles = None if cycles is None else cycles - 1
+        return
+
+    _say(f"website sync on, sending to {settings.site_url}")
+    site, state, connection = Site(settings), State(), None
+    while cycles is None or cycles > 0:
+        try:
+            if connection is None:
+                connection = connect()
+            run_cycle(connection, site, state)
+        except Exception as error:
+            _say(f"cycle failed: {type(error).__name__}")
+            if connection is not None:
+                connection.close()
+            connection = None
+        cycles = None if cycles is None else cycles - 1
+        sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

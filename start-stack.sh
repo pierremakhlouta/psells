@@ -59,4 +59,15 @@ docker info > /dev/null 2>&1 || fail "Docker Desktop did not start within twenty
 docker compose --project-directory "$SCRIPT_DIR" up -d --wait --no-recreate > /dev/null 2>&1 \
     || fail "docker compose up did not bring the stack up healthy"
 
+# The website sync, once it is set up: its role's password in .env, which
+# compose.website.yaml requires. Only the name is looked for; the value is
+# never read here. Started after the stack, so a sync that cannot start
+# never keeps PSells itself from starting. --no-build: it runs as last built.
+if grep -q '^PSELLS_WEBSITE_PASSWORD=.' "$SCRIPT_DIR/.env" 2> /dev/null; then
+    docker compose --project-directory "$SCRIPT_DIR" \
+        -f "$SCRIPT_DIR/compose.yaml" -f "$SCRIPT_DIR/compose.website.yaml" \
+        up -d --no-recreate --no-build --no-deps website-sync > /dev/null 2>&1 \
+        || fail "the website sync did not start; build it once with: docker compose -f compose.yaml -f compose.website.yaml up -d --build website-sync"
+fi
+
 log "ok  stack up: $(docker compose --project-directory "$SCRIPT_DIR" ps --format '{{.Service}}' | sort | tr '\n' ' ')"
