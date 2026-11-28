@@ -1646,6 +1646,9 @@ def test_nginx_serves_the_icon_by_its_two_names_and_nothing_else():
     with open(os.path.join(NGINX_SNIPPETS, "icon.conf")) as file:
         text = file.read()
     (pattern,) = re.findall(r"^location ~ (\S+) \{", text, re.M)
+    # The one other location is /favicon.ico, matched exactly.
+    assert re.findall(r"^location (.+) \{", text, re.M) == [
+        f"~ {pattern}", "= /favicon.ico"]
 
     for name in ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"]:
         assert re.match(pattern, name), name
@@ -1654,6 +1657,18 @@ def test_nginx_serves_the_icon_by_its_two_names_and_nothing_else():
         assert not re.match(pattern, other), other
     assert "try_files /apple-touch-icon.png =404;" in text
     assert "add_header" not in re.sub(r"#.*", "", text)
+
+
+def test_the_browsers_favicon_is_the_same_png_and_never_reaches_the_app():
+    with open(os.path.join(NGINX_SNIPPETS, "icon.conf")) as file:
+        text = file.read()
+    block = text[text.index("location = /favicon.ico {"):]
+    block = block[:block.index("\n}") + 2]
+
+    assert "root /srv/psells/static;" in block
+    assert "try_files /apple-touch-icon.png =404;" in block
+    assert "default_type image/png;" in block
+    assert "proxy_pass" not in block and "add_header" not in block
 
 
 def test_every_server_that_serves_psells_serves_the_icon():
