@@ -48,6 +48,10 @@ and change anything you like; it puts itself back every night.
 - **Analytics.** An ETL builds a star-schema warehouse from the records, checked
   against the dashboard before it commits; SQL views answer the business
   questions, on a page with charts drawn on the server, refreshed hourly.
+- **The public website.** A container beside the app pushes the items
+  chosen for the website, ten named fields each and nothing private, as a
+  full snapshot whenever they change, reading as a role that can see only
+  those columns.
 
 ## How it fits together
 
@@ -60,6 +64,7 @@ flowchart LR
     subgraph mac["The Mac (the real business)"]
         browser["Browser"] -->|"HTTPS, psells.localhost"| stack["Compose stack:<br/>nginx, app, PostgreSQL"]
         stack --- warehouse["Analytics warehouse<br/>rebuilt hourly"]
+        stack --- sync["Website sync<br/>every 30 s"]
         jobs["launchd jobs:<br/>login start, 09:00 backup,<br/>hourly analytics"] --> stack
         jobs --> backups[("~/PSells-Backups")]
         backups -->|"encrypted with age"| icloud[("iCloud Drive")]
@@ -89,6 +94,7 @@ flowchart LR
     server -->|"metrics and nginx lines"| checks
     checks -->|"checks /login"| server
     checks -->|"alert email"| owner(["Owner"])
+    sync -->|"HTTPS, ten fields per item"| site["The public website"]
 ```
 
 ## Where to read next
@@ -285,6 +291,18 @@ up to the dashboard. SQL views over it (`analytics/views.sql`) answer the
 business questions, and the analytics page reads them as a role that can
 read nothing else.
 
+**The public website.** `website.py`, in the `website-sync` container of
+`compose.website.yaml`, on the Mac only. Every 30 seconds it builds the
+snapshot of the website items (Show on website ticked, listed, a unit
+available, a photo) and sends it when it has changed, and every 15 minutes
+anyway, by the sync contract kept outside this repository: on 409 it uploads
+the photos the site lacks and sends again, backs off on 429 and 500, and
+never repeats a 400 or a 401. It reads the database as `psells_website`,
+granted only the columns the ten fields come from; the secret is in `.env`
+and travels in one header. It is off unless `SITE_URL` and `SYNC_SECRET`
+are both set, and never runs on the demo. Home shows how the last sync
+went. Setting it up is in [RUNBOOK.md](RUNBOOK.md).
+
 ## Running the tests
 
 Against a real PostgreSQL, `db-test`, which holds invented rows only:
@@ -351,7 +369,11 @@ image, and the Kubernetes cluster.
   run older code than `main`; a pod being replaced can drop a request.
 - **No intake date**, so no inventory ageing, and the sample business cannot
   restock.
-- **A deploy applies no migrations**; they are applied by hand after a backup.
+- **The Mac's migrations are applied by hand**, after a backup; the demo's
+  deploy applies them itself, before the new app starts.
+- **The public website changes only while the Mac is on**: it keeps showing
+  the last items it was sent, and a change reaches it within about 30
+  seconds of the Mac being awake.
 - **The API reads, sells and corrects**, and nothing else yet; corrections
   have no page of their own.
 - **Two rules live in the application, not the database**: stock never below

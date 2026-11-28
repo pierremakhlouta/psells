@@ -1,6 +1,6 @@
 """Sending the website snapshot: the flow, the retries and the off switch.
 
-A fake site stands in for psells.ca, so nothing here touches a network.
+A fake site stands in for the public website, so nothing here touches a network.
 Every value is invented, the secret included.
 """
 
@@ -109,8 +109,8 @@ def test_with_both_set_the_sync_is_on():
 
 @pytest.mark.parametrize("url, expected", [
     ("https://psells.example/", "https://psells.example"),
-    ("http://host.docker.internal:8787", "http://host.docker.internal:8787"),
-    ("http://localhost:8787", "http://localhost:8787"),
+    ("http://host.docker.internal:8080", "http://host.docker.internal:8080"),
+    ("http://localhost:8080", "http://localhost:8080"),
 ])
 def test_an_address_is_used_as_the_site_alone(url, expected):
     assert website.load_settings({**ENV, "SITE_URL": url}).site_url == expected

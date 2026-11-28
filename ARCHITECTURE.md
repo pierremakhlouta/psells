@@ -18,6 +18,7 @@ flowchart LR
     subgraph mac["The Mac (the real business)"]
         browser["Browser"] -->|"HTTPS, psells.localhost"| stack["Compose stack:<br/>nginx, app, PostgreSQL"]
         stack --- warehouse["Analytics warehouse<br/>rebuilt hourly"]
+        stack --- sync["Website sync<br/>every 30 s"]
         jobs["launchd jobs:<br/>login start, 09:00 backup,<br/>hourly analytics"] --> stack
         jobs --> backups[("~/PSells-Backups")]
         backups -->|"encrypted with age"| icloud[("iCloud Drive")]
@@ -47,6 +48,7 @@ flowchart LR
     server -->|"metrics and nginx lines"| checks
     checks -->|"checks /login"| server
     checks -->|"alert email"| owner(["Owner"])
+    sync -->|"HTTPS, ten fields per item"| site["The public website"]
 ```
 
 Four places, each with one job:
@@ -124,6 +126,13 @@ flowchart LR
 - **PostgreSQL** (`compose.yaml`'s `db`, `schema.sql`) publishes no port.
 - **The warehouse** (`compose.analytics.yaml`) is a second PostgreSQL of
   derived figures only; it is described below.
+- **The website sync** (`compose.website.yaml`, `website.py`) runs the app's
+  image beside it and pushes the public website the items chosen for it,
+  ten named fields each, as a full snapshot when they change and every 15
+  minutes anyway. It reads as `psells_website` (`website-sync/role.sql`),
+  granted only those columns and its status row, holds the photos
+  read-only, and publishes no port. It is off without `SITE_URL` and
+  `SYNC_SECRET`, and the demo has none.
 - **The certificate** is signed by a certificate authority of PSells' own
   (`make-certificate.sh`), limited to the one name, which the Mac trusts;
   the morning backup warns a month before it expires, and before the CA is
@@ -279,9 +288,11 @@ removes it, and CI builds it from nothing on every push.
 | The demo's passwords | AWS Parameter Store, SecureString | `deploy.sh`, into a root-only `.env` |
 | Grafana tokens | Parameter Store (the agent's), the Mac's Keychain (Terraform's) | The environment of one command |
 | The cluster's password and certificate | Kubernetes Secrets, made by `k8s/up.sh` | Mounted or `secretKeyRef` |
+| The public website's shared secret | `.env` on the Mac, ignored by git | Compose, into the website sync alone; sent in one header |
 | AWS for CI | Nothing stored: GitHub's OIDC token | Traded for a short-lived role |
 
 Every program gets the least it needs: the ETL reads the business tables and
-nothing else, the page reads five views and nothing else, the deploy role
+nothing else, the page reads five views and nothing else, the website sync
+reads the columns a website item is made from and nothing else, the deploy role
 runs one document on one server, the server's role reads its parameters and
 adds backups it cannot read back.

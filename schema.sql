@@ -544,8 +544,8 @@ $$;
 
 -- Website ---------------------------------------------------------------------
 --
--- Added for the public website, psells.ca. A database created before then
--- gets this section from migrations/0006_website.sql instead, which is this
+-- Added for the public website. A database created before then gets this
+-- section from migrations/0006_website.sql instead, which is this
 -- section exactly; tests/test_schema.py compares them. Keep it last.
 --
 -- on_website: ticked when an item should be on the website. Every product,

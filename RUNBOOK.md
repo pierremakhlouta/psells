@@ -75,7 +75,16 @@ code needs the analytics image rebuilt:
 docker compose -f compose.yaml -f compose.analytics.yaml run --rm --build etl
 ```
 
-Tried: each of these on the real stack, 7 to 9 October 2026.
+The website sync runs the app's image as it was last built, separately, so a
+change to `website.py`, `psells.py` or `photos.py` needs it rebuilt too, once
+it is set up:
+
+```
+docker compose -f compose.yaml -f compose.website.yaml up -d --build website-sync
+```
+
+Tried: each of these on the real stack, 7 to 9 October 2026; the website
+sync's on the sample stack, 27 November 2026.
 
 ### Rebuild the analytics now
 
@@ -105,6 +114,25 @@ gh run list --limit 10
 
 A red check means nothing is deployed and the demonstration keeps running
 the last good commit.
+
+The deploy applies any migration the demo's database lacks before the new
+app starts (`== migrations` in its log); see "Apply a migration". The first
+push after 27 November 2026 runs that step on the server for the first time,
+applying 0006. Watch that deploy to the end, then check it by hand:
+
+```
+gh run list --workflow deploy.yml --limit 1
+```
+
+```
+gh run view --log $(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId') | grep -A3 "== migrations"
+```
+
+It should say `applied migrations/0006_website.sql`, or `already applied` on
+any later deploy. Then open the demo's Home, which must load and show no
+website line (the demo never syncs), and open any item, change nothing and
+press Save changes, which must say Saved. A failed migration stops the deploy
+with the old app serving and the database as it was.
 
 Each deploy ends by removing the images no container uses. Before that
 existed, 144 old images filled the server's 19 GB disk and every deploy
@@ -421,6 +449,29 @@ Then `https://psells.localhost`. Removed, with its volume and only its own:
 docker compose -p psells-sample down -v
 ```
 
+To check pages in a browser without stopping the real proxy, run the sample
+stack's nginx on 127.0.0.1:8443 instead: a throwaway override replaces its
+ports (`!override`, since Compose otherwise adds to a list of ports and would
+still claim 443). Make the override, then start the stack with it, and load
+the seed, photos and login as above:
+
+```
+printf 'services:\n  proxy:\n    ports: !override\n      - "127.0.0.1:8443:8443"\n' > "$TMPDIR/psells-sample-port.yaml"
+```
+
+```
+PSELLS_NETWORK=10.213.48 PSELLS_CONFIG_FILE=./sample_data/config.json docker compose -p psells-sample -f compose.yaml -f "$TMPDIR/psells-sample-port.yaml" up --build -d --wait
+```
+
+Then `https://psells.localhost:8443`; the login's `__Host-` cookie works on
+any HTTPS port. Removed the same way, with the override named too:
+
+```
+PSELLS_NETWORK=10.213.48 PSELLS_CONFIG_FILE=./sample_data/config.json docker compose -p psells-sample -f compose.yaml -f "$TMPDIR/psells-sample-port.yaml" down -v
+```
+
+Tried: on 8443 beside the running real stack, 27 November 2026.
+
 Tried: on the sample stack throughout, last on 9 October 2026 for the
 screenshots.
 
@@ -481,6 +532,52 @@ analytics/create-etl-role.sh && docker compose -f compose.yaml -f compose.analyt
 
 Tried: on the real stack when it was built (A1, A3).
 
+### Set up the website sync
+
+Once, on the Mac with the stack running. It sends the public website the
+items chosen for it; see README, "The public website". In order:
+
+Migration 0006, after a backup (see "Apply a migration"), then the app
+rebuilt, since the new code reads the new column:
+
+```
+./backup.sh && docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < migrations/0006_website.sql && docker compose up -d --build --wait --no-deps app
+```
+
+The sync's role, `psells_website`, with a password of its own in `.env`:
+
+```
+printf 'PSELLS_WEBSITE_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env && website-sync/create-role.sh
+```
+
+Then, in an editor and never on a command line, add to `.env` the website's
+address and the secret it shares with PSells, the same value the website
+holds:
+
+```
+SITE_URL=
+SYNC_SECRET=
+```
+
+Build and start it, then read what it says:
+
+```
+docker compose -f compose.yaml -f compose.website.yaml up -d --build website-sync
+```
+
+```
+docker compose -f compose.yaml -f compose.website.yaml logs --tail 5 website-sync
+```
+
+It says `website sync on, sending to` the address, then `applied` with the
+item count. Home says the same. From then on `start-stack.sh` starts it at
+login. Without `SITE_URL` and `SYNC_SECRET` it says `website sync is off` and
+sends nothing. To stop it sending, leave either out and start it again with
+the same `up` command.
+
+Tried: on the sample stack against a stand-in site, 27 November 2026; not
+yet on the real stack.
+
 ### Apply a migration
 
 `schema.sql` builds the tables only when a database is first made, so a
@@ -497,11 +594,14 @@ ls migrations/
 ./backup.sh && docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < migrations/0005_price_review.sql
 ```
 
-A deploy applies none: the demo's too is applied by hand, in a session on
-the server (the command under "The demonstration's alert email arrives"),
-as soon as the deploy that carries the migration finishes, since the new
-code expects the new tables. Then put the demo's records back, so it has the
-new seed:
+From 0006 on, the demo's deploy applies each migration itself, before the
+new app starts: `deploy.sh` checks whether what the migration makes is there,
+and applies the file in one transaction if not. A new migration needs its
+line there, with its own check (a test fails without one), and must only
+add, since the old app runs against it for a moment. Migrations up to 0005
+were applied to the demo by hand, in a session on the server (the command
+under "The demonstration's alert email arrives"), then its records put back
+so it had the new seed:
 
 ```
 cd /opt/psells && for m in migrations/0005_price_review.sql; do sudo docker compose -f compose.yaml -f compose.aws.yaml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$m" || break; done && sudo systemctl start psells-reset.service
@@ -512,7 +612,10 @@ Name every migration the demo still lacks, in order, after `for m in`
 fails, and on a database that already has one, at "already exists",
 changing nothing. 0003, 0004 and 0005
 drop and rebuild `products_view`, which takes the analytics' read-only
-role's access with it; each gives it back where that role exists.
+role's access with it; each gives it back where that role exists. It takes
+the website sync's column grants too, which a migration does not give back:
+after one that remakes `products_view`, run `website-sync/create-role.sh`
+on the Mac.
 Tried: 0001 in Phase 05b, 0002 after Phase 09 and 0003 in Phase 15, on the
 real stack.
 
@@ -631,6 +734,40 @@ on 443 everywhere else.
   down), then `./refresh-analytics.sh`. "does not add up" means the
   warehouse and the dashboard disagreed and nothing was changed: report it;
   never edit the warehouse by hand.
+
+### Home says the website sync failed or has stopped
+
+The red line on Home says what the last attempt came to. The public website
+keeps showing what it last applied, so nothing is lost meanwhile.
+
+- **"seems to have stopped"**: no attempt for over 20 minutes. Docker or the
+  service is down. See whether it runs and what it last said:
+
+  ```
+  docker compose -f compose.yaml -f compose.website.yaml ps website-sync
+  ```
+
+  ```
+  docker compose -f compose.yaml -f compose.website.yaml logs --tail 20 website-sync
+  ```
+
+  Not running: `./start-stack.sh`, which starts it once `.env` has its
+  password. `cycle failed: OperationalError` in the log: the database went
+  away; it connects again by itself.
+- **"401 unauthorized"**: the secret in `.env` is not the website's. Set the
+  same value on both sides, then start the sync again with the `up` command
+  in "Set up the website sync". It tries again only every 15 minutes, never
+  in a loop.
+- **"no answer from the site"** or **"500 server_error"**: the website or the
+  network. It retries by itself after 30 seconds, 2 and 10 minutes, then at
+  each heartbeat.
+- **"400 invalid_snapshot: items[N].field ..."**: the site refused the whole
+  snapshot for one field. Correct that item; the changed snapshot is sent at
+  once.
+- **"Left out #ID: reason"** after "applied": everything else went; that item
+  breaks one of the site's rules (a field too long or on two lines, over 99
+  available, over 12 photos, a photo over 3 MB, a category spelt two ways).
+  Correct it and it goes at the next poll.
 
 ### The demonstration's alert email arrives
 

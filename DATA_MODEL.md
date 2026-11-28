@@ -23,7 +23,8 @@ Two more tables, `users` and `sessions`, hold the login. They sit beside the
 business data and never refer to it. A last one, `corrections`, records every
 edit or deletion of a sale, return or payment. All three are described near
 the end, followed by the four that hold the workflow: `categories`,
-`conditions`, `photos` and `listing_templates`.
+`conditions`, `photos` and `listing_templates`, and `website_sync_status`,
+the public website sync's one row.
 
 ## Core principles
 
@@ -121,6 +122,7 @@ One row per product.
 | `marketplace_price_cents`   | integer | the average Facebook Marketplace price; empty until researched |
 | `details`                   | text    | what a listing says beyond its template; may be empty |
 | `on_instagram`              | boolean | also posted on Instagram                 |
+| `on_website`                | boolean | chosen for the public website; false for every product until ticked |
 | `arrived_on`                | date    | when it arrived; today by default, empty for products from before |
 | `listed_on`                 | date    | when Listed was ticked; emptied when it is unticked |
 | `listed`                    | boolean | ticked when the item is posted; needs a listed price |
@@ -488,6 +490,42 @@ an edit keeps a hidden value the product already has.
 
 A category or condition in use cannot be deleted, since a product refers to
 it; it is hidden instead. Renaming one renames it on every product.
+
+## The website sync
+
+The public website shows the items PSells last sent it. `website.py` works
+out which they are each time rather than storing a list: an item goes when
+`on_website` is ticked, it is `listed`, `quantity_available` is above zero
+and it has at least one photo. Each item carries ten fields and no others:
+its id as a string, name, category, condition, listed price and retail
+price in cents (the retail price null when not researched, and null for a
+product discontinued at retail, whose stored 0 means it has none), the
+discontinued flag, details, the units available, and the SHA-256 of each
+photo file in PSells' order, the cover first. An item that would break one
+of the site's rules (a field too long or on two lines, more than 99
+available, more than 12 photos, a photo over 3 MB, a category spelt two ways
+that make one web address) is left out and named on Home.
+
+### website_sync_status
+
+One row at most, written after every attempt, which the Home page reads. It
+holds nothing from the records beyond a count.
+
+| Column         | Type        | Notes                                         |
+|----------------|-------------|-----------------------------------------------|
+| `id`           | boolean     | always true, so there is never a second row   |
+| `attempted_at` | timestamptz | when the sync last tried                      |
+| `applied_at`   | timestamptz | when the site last applied a snapshot; kept through failures |
+| `result`       | text        | `applied` or `failed`                         |
+| `message`      | text        | the site's error code, or the items left out; never the shared secret |
+| `item_count`   | integer     | items the site holds after an applied snapshot |
+
+The sync reads the business database as `psells_website`, a role made by
+`website-sync/role.sql`. It may read eleven columns of `products_view` (the
+nine the fields come from, and `on_website` and `listed`) and four of
+`photos`, and read and write this table; nothing else, and no change to any
+record. Its grants on `products_view` go when the view is made again, so a
+migration that remakes it is followed by `website-sync/create-role.sh`.
 
 ## The analytics warehouse
 

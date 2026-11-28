@@ -1,4 +1,4 @@
--- The public website, psells.ca. Applied once, by hand, after a backup, with
+-- The public website. Applied once, by hand, after a backup, with
 -- psql's --single-transaction; see RUNBOOK.md, "Apply a migration".
 -- schema.sql's last section, Website, is this file exactly, and
 -- tests/test_schema.py holds the two equal.

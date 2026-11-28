@@ -2,7 +2,7 @@
 #
 #     docker compose -f compose.yaml -f compose.website.yaml up -d --build website-sync
 #
-# It sends psells.ca a snapshot of the website items whenever they change, and
+# It sends the public website a snapshot of the website items whenever they change, and
 # every 15 minutes anyway; see website.py. A file of its own rather than a
 # service in compose.yaml, as compose.analytics.yaml is, for two reasons:
 # Compose reads every variable in a file it is given, so the role's required

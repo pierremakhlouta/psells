@@ -1,4 +1,4 @@
-"""The public website, psells.ca: what PSells sends it.
+"""The public website: what PSells sends it.
 
 The website shows what the last snapshot PSells sent it holds, and nothing
 else. A snapshot is every item that should be on the website right now, each
@@ -261,7 +261,8 @@ RETRY_AFTER_MAX = 600
 POSTS_PER_ATTEMPT = 3
 TIMEOUT_SECONDS = 30
 MIN_SECRET_LENGTH = 32
-# Plain http only to this machine, for testing against wrangler dev.
+# Plain http only to this machine, for testing against a local copy of the
+# site.
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "host.docker.internal"}
 ERROR_CODE = re.compile(r"[a-z_]{1,40}")
 MESSAGE_LIMIT = 500
@@ -301,7 +302,7 @@ def load_settings(environ):
     if (parts.username or parts.password or parts.query or parts.fragment
             or parts.path not in ("", "/")):
         raise SettingsError("SITE_URL must be the site's address alone, "
-                            "like https://psells.ca")
+                            "like https://example.com")
     if len(secret) < MIN_SECRET_LENGTH:
         raise SettingsError(f"SYNC_SECRET must be at least "
                             f"{MIN_SECRET_LENGTH} characters")

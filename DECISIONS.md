@@ -104,6 +104,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [A deploy waits for every check](#a-deploy-waits-for-every-check)
 - [A deploy is checked from outside, and rolled back by hand](#a-deploy-is-checked-from-outside-and-rolled-back)
 - [The agent's scan does not hold back a deploy](#the-agents-scan-does-not-hold-back-a-deploy)
+- [A deploy applies each migration before the new app starts](#a-deploy-applies-each-migration-before-the-new-app-starts)
 
 ### Monitoring
 
@@ -126,6 +127,12 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [Each analytics figure is worked out once, in a warehouse view](#each-analytics-figure-is-worked-out-once-in-a)
 - [Margin is summed profit over summed revenue; sell-through is units sold over units received](#margin-is-summed-profit-over-summed-revenue-sell-through)
 - [The style block and its hash are checked where they meet](#the-style-block-and-its-hash-are-checked-where)
+
+### The public website
+
+- [The public website gets a snapshot of ten fields, pushed from the Mac](#the-public-website-gets-a-snapshot-of-ten-fields-pushed-from)
+- [The sync reads as a role that sees only the website columns](#the-sync-reads-as-a-role-that-sees-only-the-website)
+- [A retry sends the data as it is then, and one sync runs at a time](#a-retry-sends-the-data-as-it-is-then-and-one)
 
 ### Documents
 
@@ -467,6 +474,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   compares every column, constraint, index and view. A migration tool that
   records which files have run was considered and waits for the managed
   database later on, when there will be more than one change to track.
+  *Later replaced, in whole or in part: [A deploy applies each migration before the new app starts](#a-deploy-applies-each-migration-before-the-new-app-starts).*
 
 - <a id="the-cloud-phases-cost-nothing-ever"></a>**The cloud phases cost nothing, ever.** PSells is for learning and for job
   applications; the cloud does not help run the business. AWS no longer gives
@@ -1071,3 +1079,53 @@ readable; they are in its history in git, up to commit 7ecee20.
   fails as soon as either Dockerfile moves off 3.14.10, so the exception
   leaves in the commit that brings 3.14.11. The listing step still prints
   the flaw every run.
+
+- <a id="the-public-website-gets-a-snapshot-of-ten-fields-pushed-from"></a>**The public website gets a snapshot of ten fields, pushed from the Mac.**
+  On 27 November 2026 PSells began sending the public website the items
+  chosen for it, by the sync contract kept outside this repository. The
+  Mac pushes, the site never pulls, so nothing new answers on the Mac.
+  Each send is the full list, which the site makes itself match, so a
+  repeat changes nothing and a lost one is mended by the next. An item
+  goes when Show on website is ticked (unticked for every item to begin
+  with), it is listed, a unit is available and it has a photo. Its ten
+  fields are named in one tuple, and a new one is added there on purpose
+  or not at all. Pierre chose: a retail price of a product discontinued
+  at retail goes as null, since its stored 0 means none; an item the site
+  would refuse is left out and named on Home rather than stopping every
+  other change; changes are noticed by a poll every 30 seconds, which
+  catches the pages, the API and the terminal alike, with a send every 15
+  minutes anyway as a heartbeat. It runs only where `SITE_URL` and
+  `SYNC_SECRET` are both set in `.env`, never on the demo, whose deploy
+  does not name the service and whose `PSELLS_DEMO=1` refuses it anyway.
+
+- <a id="the-sync-reads-as-a-role-that-sees-only-the-website"></a>**The sync reads as a role that sees only the website columns.**
+  The sync is the one part of PSells that talks to the internet, so it is
+  a container of its own (`compose.website.yaml`) reading as
+  `psells_website`, which Pierre chose over the owner login. The role is
+  granted eleven columns of `products_view` and four of `photos`, and its
+  own status row; `SELECT *` is refused. So a bug or a compromised package
+  in the sync cannot read a note or a partner figure, or change a record.
+  The secret travels in the Authorization header only, redirects are not
+  followed, and only the site's error code is recorded.
+
+- <a id="a-retry-sends-the-data-as-it-is-then-and-one"></a>**A retry sends the data as it is then, and one sync runs at a time.**
+  A 500 is retried after 30 seconds, 2 minutes and 10 minutes, and an item
+  sold during that wait must not be put back by the retry. So every send
+  after the first is built again from the database, the one after a 409's
+  photo uploads too, though the contract says the same snapshot: a 409
+  changes nothing on the site, so a newer one is safe. A 400 is not sent
+  again until the snapshot changes, and a 401 not until the heartbeat, so
+  a wrong secret never loops. A lock in the process and a PostgreSQL
+  advisory lock across processes keep it to one sync at a time.
+
+- <a id="a-deploy-applies-each-migration-before-the-new-app-starts"></a>**A deploy applies each migration before the new app starts.**
+  The demo deploys on every push, and its deploy loaded `schema.sql` only
+  into an empty database, so pushing migration 0006 would have run code
+  ahead of its tables. From 27 November 2026 `deploy.sh` checks, for each
+  migration from 0006 on, whether what it makes is there, and applies the
+  file in one transaction if not, before the new app starts; a failure
+  keeps nothing and stops the deploy with the old app serving. A probe
+  per migration was chosen over a table of applied files, which would
+  itself need a migration. It relies on a migration only adding, so the
+  old app survives it; and a test fails when a migration has no line in
+  the deploy. The Mac's are still applied by hand, after a backup.
