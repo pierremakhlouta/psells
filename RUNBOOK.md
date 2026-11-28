@@ -577,7 +577,9 @@ the same `up` command.
 
 Tried: on the sample stack, end to end against a local copy of the public
 website, 27 November 2026: off, on, an untick, a sale, a wrong secret (one
-401, no retry) and nothing left (confirmed empty). Not yet on the real stack.
+401, no retry) and nothing left (confirmed empty). On the real stack, 28
+November 2026: the first snapshot reached psells.ca, one item (#343) live
+with its photos.
 
 ### Apply a migration
 
