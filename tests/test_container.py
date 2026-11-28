@@ -159,6 +159,26 @@ def test_the_env_file_stays_out_of_git_and_out_of_images():
     assert ".env" in ignored(".dockerignore")
 
 
+@pytest.mark.parametrize("path", [
+    "PSells_LESSONS.md", "docs/PSells_LESSONS.md", "PSells_LESSONS-copy.md",
+    "PSells_INTERVIEW_NOTES.md", "PSells_PROJECT_CONTEXT.txt",
+    "PSells-Master-Plan-PRIVATE_1.html",
+    "PSells-Claude-Context/anything.md",
+])
+def test_the_private_notes_are_ignored_by_git_wherever_a_copy_lands(path):
+    # Asked of git itself, so the rule is tested as git reads it.
+    result = subprocess.run(["git", "check-ignore", "--no-index", "-q", path],
+                            cwd=PROJECT_DIR)
+    assert result.returncode == 0, path
+
+
+def test_the_ignore_rules_for_the_notes_catch_nothing_of_the_project():
+    for path in ("README.md", "DECISIONS.md", "website.py", "schema.sql"):
+        result = subprocess.run(["git", "check-ignore", "--no-index", "-q", path],
+                                cwd=PROJECT_DIR)
+        assert result.returncode == 1, path
+
+
 def test_every_module_the_server_imports_is_copied():
     # set_password.py is run inside the container too, so it and what it
     # imports have to be there.

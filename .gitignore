@@ -40,3 +40,13 @@ crash.log
 # Values that are personal, such as the address the budget's alerts go to.
 
 *.tfvars
+
+# The project's private notes: its history, lessons, interview notes and
+# master plan. They live outside this repository, in PSells-Claude-Context/
+# beside it, and are never committed; these rules catch a copy dropped in
+# here by mistake, under any folder.
+PSells-Claude-Context/
+PSells_LESSONS*.md
+PSells_INTERVIEW_NOTES*.md
+PSells_PROJECT_CONTEXT*.txt
+PSells-Master-Plan*.html
