@@ -575,8 +575,9 @@ login. Without `SITE_URL` and `SYNC_SECRET` it says `website sync is off` and
 sends nothing. To stop it sending, leave either out and start it again with
 the same `up` command.
 
-Tried: on the sample stack against a stand-in site, 27 November 2026; not
-yet on the real stack.
+Tried: on the sample stack, end to end against a local copy of the public
+website, 27 November 2026: off, on, an untick, a sale, a wrong secret (one
+401, no retry) and nothing left (confirmed empty). Not yet on the real stack.
 
 ### Apply a migration
 
