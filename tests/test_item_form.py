@@ -70,15 +70,16 @@ def test_add_shows_the_basics_and_folds_the_rest_under_more_details(client):
     before = page.split('<details class="more"')[0]
     assert legends(before) == ["Basics"]
     assert section_of(page, "Basics") == ["category", "name",
-                                          "quantity_received"]
-    assert legends(page) == ["Basics", "Condition", "Pricing",
-                             "Where it's listed", "Listing text",
-                             "Private notes", "Photos"]
+                                          "quantity_received", "condition",
+                                          "listed_price"]
+    assert "listed_price" not in section_of(page, "Pricing")
+    assert legends(page) == ["Basics", "Pricing", "Where it's listed",
+                             "Listing text", "Private notes", "Photos"]
 
 
 def test_a_refusal_inside_more_details_opens_it(client, db):
     response = submit_add_form(client, category="Shoes", name="Boots",
-                               quantity_received="1", listed_price="abc")
+                               quantity_received="1", retail_price="abc")
 
     assert response.status_code == 422
     assert more_details(response.text) is True
@@ -86,7 +87,8 @@ def test_a_refusal_inside_more_details_opens_it(client, db):
 
 def test_a_refusal_in_the_basics_alone_leaves_it_closed(client, db):
     response = submit_add_form(client, category="Shoes", name="",
-                               quantity_received="1")
+                               quantity_received="1", condition="Brand new",
+                               listed_price="abc")
 
     assert response.status_code == 422
     assert more_details(response.text) is False
@@ -155,6 +157,8 @@ def test_a_problem_alone_opens_more_details_even_with_nothing_typed():
     """A refusal normally comes with something typed, which opens it too;
     this holds even for one that does not."""
     assert web.more_details_open(web.BLANK_PRODUCT,
-                                 {"listed_price": "Refused."}, None) is True
+                                 {"retail_price": "Refused."}, None) is True
+    assert web.more_details_open(web.BLANK_PRODUCT,
+                                 {"listed_price": "Refused."}, None) is False
     assert web.more_details_open(web.BLANK_PRODUCT,
                                  {"name": "Refused."}, None) is False

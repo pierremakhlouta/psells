@@ -75,7 +75,8 @@
     {{ choice("category", "Category", choices.category, "Choose a category", required=true) }}
     {{ field("name", "Name", required=true) }}
     {{ field("quantity_received", "Quantity received", inputmode="numeric", required=true) }}
-    {% if product %}{{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}{% endif %}
+    {{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}
+    {% if not product %}{{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
   </fieldset>
 
   {#- On Add, everything an arriving item can do without stays folded under
@@ -84,10 +85,6 @@
   {% if not product %}
   <details class="more"{% if more_open %} open{% endif %}>
     <summary>More details</summary>
-  <fieldset class="form-section">
-    <legend>Condition</legend>
-    {{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}
-  </fieldset>
   {% endif %}
 
   <fieldset class="form-section">
@@ -120,7 +117,7 @@
 
     {{ field("partner_share_percent", "Partner percentage (%)", inputmode="decimal", only="only-percent") }}
     {{ field("partner_share_amount", "Partner amount per unit ($)", inputmode="decimal", only="only-amount") }}
-    {{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}
+    {% if product %}{{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
   </fieldset>
 
   <fieldset class="form-section">

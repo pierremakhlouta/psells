@@ -401,15 +401,17 @@ class ProductForm(BaseModel):
 
 BLANK_PRODUCT = ProductForm(partner_share_mode="default").model_dump()
 
-# What an arriving item needs; the Add form keeps the rest under More details.
-ADD_REQUIRED = ("category", "name", "quantity_received")
+# What the Add form shows at once: what an arriving item needs, and the
+# condition and price almost every item gets. The rest is under More details.
+ADD_BASICS = ("category", "name", "quantity_received", "condition",
+              "listed_price")
 
 
 def more_details_open(values, problems, photo_problem):
     """Whether the Add form's More details starts open: when anything under
     it was refused, or holds something other than the blank form's value,
     as after a refusal or Generate listing. A problem is never hidden."""
-    hidden = [key for key in BLANK_PRODUCT if key not in ADD_REQUIRED]
+    hidden = [key for key in BLANK_PRODUCT if key not in ADD_BASICS]
     return (bool(photo_problem)
             or any(key in problems for key in hidden)
             or any((values.get(key) or "") != (BLANK_PRODUCT[key] or "")
