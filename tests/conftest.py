@@ -249,10 +249,14 @@ def client(db, partner_rate, listing_minimum, stale_days, drop_room, photo_dir):
 
 
 @pytest.fixture
-def anonymous(db, partner_rate):
+def anonymous(db, partner_rate, listing_minimum, stale_days, drop_room):
     """A test client with no session, over https as the browser is.
 
-    For the login page and for proving that everything else refuses.
+    For the login page and for proving that everything else refuses. Every
+    figure from the config file is pinned, as for client: a test here that
+    logs in and opens a page reads them too, and without the pins it read
+    the Mac's own data/config.json, which CI does not have (found 28
+    November 2026, when /items began to ask for the price drops).
     """
     api.app.dependency_overrides[dependencies.get_connection] = lambda: db
 
