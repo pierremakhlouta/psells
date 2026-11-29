@@ -93,11 +93,22 @@
   {{ select("channel", "Channel", channel_choices, "Any", filters.channel) }}
   {{ plain_select("category", "Category", categories, "Any", filters.category) }}
   {{ plain_select("condition", "Condition", conditions, "Any", filters.condition) }}
-  {{ select("sort", "Sort", sort_choices, "Newest" if not price_drops else "Most room", filters.sort) }}
+  {#- Each order once: Newest is the default and is chosen when none was
+      asked for; the Price drops view's own default, most room first, is the
+      empty choice there. -#}
+  <label class="filter">
+    <span>Sort</span>
+    <select name="sort">
+      {% if price_drops %}<option value=""{% if not filters.sort %} selected{% endif %}>Most room</option>{% endif %}
+      {% for value, text in sort_choices.items() %}
+      <option value="{{ value }}"{% if filters.sort == value or (value == "newest" and not filters.sort and not price_drops) %} selected{% endif %}>{{ text }}</option>
+      {% endfor %}
+    </select>
+  </label>
   {% if price_drops %}<input type="hidden" name="view" value="price-drops">{% endif %}
   <div class="filter-actions">
     <button type="submit">Show</button>
-    {% if filtered or filters.sort %}<a href="{{ url_for('items_page') }}">Clear</a>{% endif %}
+    {% if filtered or filters.sort not in ("", "newest") %}<a href="{{ url_for('items_page') }}">Clear</a>{% endif %}
   </div>
 </form>
 

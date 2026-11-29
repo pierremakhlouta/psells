@@ -289,3 +289,43 @@ def test_a_name_keeps_to_two_lines(client):
     page = client.get("/items").text
 
     assert "-webkit-line-clamp: 2;" in page and "line-clamp: 2;" in page
+
+
+# The sort --------------------------------------------------------------------------
+
+def sort_options(page):
+    """The Sort select's options, as (value, label, selected)."""
+    body = re.search(r'<select name="sort">(.*?)</select>', page, re.S).group(1)
+    return [(value, label, bool(chosen)) for value, chosen, label in re.findall(
+        r'<option value="([^"]*)"( selected)?>([^<]*)</option>', body)]
+
+
+def test_the_sort_offers_each_order_once_and_newest_by_default(client, db):
+    options = sort_options(client.get("/items").text)
+
+    assert [label for _, label, _ in options] == [
+        "Newest", "Waiting longest", "Price, highest first"]
+    assert [value for value, _, chosen in options if chosen] == ["newest"]
+
+
+def test_the_sort_shows_the_order_asked_for(client, db):
+    options = sort_options(client.get("/items?sort=price").text)
+
+    assert [value for value, _, chosen in options if chosen] == ["price"]
+
+
+def test_price_drops_offers_most_room_first_and_once(client, db):
+    options = sort_options(client.get("/items?view=price-drops").text)
+
+    assert [label for _, label, _ in options] == [
+        "Most room", "Newest", "Waiting longest", "Price, highest first"]
+    assert [label for _, label, chosen in options if chosen] == ["Most room"]
+
+
+def test_newest_asked_for_by_name_is_the_default_list(client, db):
+    """Sending sort=newest, as the form now does, changes nothing."""
+    a_shop(db)
+
+    assert ids(client.get("/items?sort=newest").text) == ids(
+        client.get("/items").text)
+    assert "Clear</a>" not in client.get("/items?sort=newest").text
