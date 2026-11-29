@@ -1,0 +1,202 @@
+"""The Items page: /items, showing what psells.items returns."""
+
+import re
+from datetime import date
+
+import psells
+from helpers import add_product, add_return, add_sale, forms, paragraphs, table_rows
+from test_items import a_shop, a_shop_with_drops
+
+
+def ids(page):
+    return [int(row[0]) for row in table_rows(page) if row[0].isdigit()]
+
+
+def test_the_page_lists_what_psells_items_returns(client, db):
+    a_shop(db)
+
+    for query, asked in [("", {}), ("?stock=all", {"stock": "all"}),
+                         ("?stage=sold", {"stage": "sold"}),
+                         ("?q=belt", {"q": "belt"}),
+                         ("?stock=all&sort=waiting",
+                          {"stock": "all", "sort": "waiting"})]:
+        page = client.get("/items" + query)
+
+        assert page.status_code == 200
+        assert ids(page.text) == [row["product"]["id"] for row
+                                  in psells.items(db, **asked)["rows"]], query
+
+
+def test_with_nothing_asked_it_says_it_shows_the_items_in_stock(client, db):
+    a_shop(db)
+
+    page = client.get("/items").text
+
+    assert "Items in stock." in page
+    assert 5 not in ids(page)
+
+
+def test_each_row_shows_its_figures(client, db):
+    a_shop(db)
+
+    rows = {row[0]: row for row in table_rows(client.get("/items?stock=all").text)}
+    waited = (psells.today(db) - date(2026, 8, 1)).days
+
+    assert rows["4"] == ["4", "Product 4 Not selling", "Shoes", "Brand new", "Listed", "2",
+                         "$120.00", "$40.00", f"{waited} days", ""]
+    assert rows["5"][4:6] == ["Sold", "0"]
+    # No wait shown for an item with nothing left.
+    assert rows["5"][8] == ""
+    assert rows["2"][4] == "Needs photos"
+    assert rows["2"][9] == "photos"
+    assert rows["1"][3] == "Not yet"
+    assert rows["1"][9] == "condition retail price listed price"
+
+
+def test_a_mixed_out_of_stock_item_says_how_many_of_each(client, db):
+    add_product(db, 1, 3)
+    add_sale(db, 1, 1, 2)
+    add_return(db, 1, 1, 1)
+
+    [row] = table_rows(client.get("/items?stock=out").text)
+
+    assert row[4] == "Sold 2 sold, 1 returned of 3"
+
+
+def test_the_name_links_to_the_item(client, db):
+    a_shop(db)
+
+    page = client.get("/items").text
+
+    assert 'href="http://testserver/products/4/edit">Product 4</a>' in page
+
+
+def test_a_bare_id_goes_to_the_item(client, db):
+    a_shop(db)
+
+    page = client.get("/items?q=%235", follow_redirects=False)
+
+    assert page.status_code == 303
+    assert page.headers["location"] == "http://testserver/products/5/edit"
+
+
+def test_a_number_that_is_no_items_id_says_so(client, db):
+    a_shop(db)
+
+    page = client.get("/items?q=404").text
+
+    assert [text for text, _ in paragraphs(page, "form-error")] == [
+        "No item has that ID. These are the names and categories containing it."]
+    assert table_rows(page) == [["No items match."]]
+
+
+def test_the_search_is_put_back_in_the_box_escaped(client, db):
+    page = client.get('/items?q=%22%3E%3Cb%3E').text
+
+    assert 'value="&#34;&gt;&lt;b&gt;"' in page
+    assert "<b>" not in page
+
+
+def test_the_filters_are_one_get_form_holding_what_was_asked(client, db):
+    a_shop(db)
+
+    page = client.get("/items?stage=listed&stock=in&channel=website"
+                      "&category=Shoes&condition=Brand+new&sort=price").text
+    [form] = [f for f in forms(page) if f["action"].endswith("/items")]
+
+    assert form["method"] == "get"
+    for name, value in [("stage", "listed"), ("stock", "in"),
+                        ("channel", "website"), ("category", "Shoes"),
+                        ("condition", "Brand new"), ("sort", "price")]:
+        assert re.search(rf'<select name="{name}">.*?<option value="{re.escape(value)}" selected>',
+                         page, re.S), name
+    assert ids(page) == [4]
+
+
+def test_the_choices_are_the_values_items_have(client, db):
+    a_shop(db)
+
+    page = client.get("/items").text
+    category = re.search(r'<select name="category">(.*?)</select>', page, re.S)
+
+    assert re.findall(r'<option value="([^"]*)"', category.group(1)) == [
+        "", "Bags", "Shoes"]
+
+
+def test_the_chips_count_and_link_each_quick_view(client, db):
+    a_shop(db)
+    chips = psells.items(db)["chips"]
+
+    page = client.get("/items").text
+    found = re.findall(
+        r'<li><a href="http://testserver/items\?([^"]*)"[^>]*>([^<]*)'
+        r'<span class="count">(\d+)</span>', page)
+
+    assert [(query, label.strip(), int(count)) for query, label, count
+            in found] == [
+        ("stage=needs-photos", "Needs photos", chips["needs-photos"]),
+        ("stage=ready", "Ready to list", chips["ready"]),
+        ("stage=listed", "Listed", chips["listed"]),
+        ("view=price-drops", "Price drops", chips["price-drops"]),
+        ("channel=instagram-not-website", "On Insta not on site",
+         chips["instagram-not-website"]),
+    ]
+
+
+def test_the_chip_being_shown_is_marked(client, db):
+    page = client.get("/items?stage=listed").text
+
+    assert re.findall(r'<a href="[^"]*" aria-current="page">([^<]*)<', page) == [
+        "Listed "]
+
+
+def test_on_instagram_not_on_website_shows_why(client, db):
+    a_shop(db)
+
+    page = client.get("/items?channel=instagram-not-website").text
+
+    assert "<th>Not on website</th>" in page
+    assert table_rows(page)[0][9] == "not ticked not listed no photo"
+
+
+def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
+    a_shop_with_drops(db)
+
+    page = client.get("/items?view=price-drops").text
+    rows = table_rows(page)
+    drop = psells.price_drops(db)[0]
+
+    assert ids(page) == [2, 1]
+    # The break-even price is the partner share, already a column.
+    assert "Break-even" not in page and "Still needs" not in page
+    assert rows[0][7] == psells.format_cents(drop["break_even_cents"])
+    assert rows[0][9] == psells.format_cents(drop["room_cents"])
+    reviewed = [f for f in forms(page) if "price-reviewed" in f["action"]]
+    assert [f["action"] for f in reviewed] == [
+        "http://testserver/products/2/price-reviewed",
+        "http://testserver/products/1/price-reviewed"]
+    assert all(f["method"] == "post" for f in reviewed)
+    # The view stays when the filters are changed.
+    assert '<input type="hidden" name="view" value="price-drops">' in page
+
+
+def test_an_empty_list_says_so(client, db):
+    assert table_rows(client.get("/items").text) == [["No items in stock."]]
+    assert table_rows(client.get("/items?stock=out").text) == [["No items match."]]
+
+
+def test_the_page_runs_no_script_and_has_no_style_attribute(client, db):
+    a_shop(db)
+
+    for query in ("", "?view=price-drops", "?channel=instagram-not-website"):
+        page = client.get("/items" + query).text
+
+        assert "<script" not in page
+        assert " style=" not in page
+
+
+def test_the_page_is_behind_the_login(anonymous):
+    page = anonymous.get("/items", follow_redirects=False)
+
+    assert page.status_code in (302, 303)
+    assert "/login" in page.headers["location"]

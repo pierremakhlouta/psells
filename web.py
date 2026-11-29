@@ -242,6 +242,73 @@ def analytics_page(request: Request):
     })
 
 
+# The Items page ----------------------------------------------------------------
+
+# The quick views above the table: a label, the filter it sets, and the key
+# of its count in psells.items' chips.
+ITEM_CHIPS = (
+    ("Needs photos", {"stage": "needs-photos"}, "needs-photos"),
+    ("Ready to list", {"stage": "ready"}, "ready"),
+    ("Listed", {"stage": "listed"}, "listed"),
+    ("Price drops", {"view": "price-drops"}, "price-drops"),
+    ("On Insta not on site", {"channel": "instagram-not-website"},
+     "instagram-not-website"),
+)
+
+# The words each filter's choices are offered under, in the order offered.
+ITEM_STOCK_LABELS = {"in": "In stock", "out": "Out of stock", "all": "All"}
+ITEM_CHANNEL_LABELS = {"instagram": "On Instagram", "website": "On website",
+                       "instagram-not-website": "On Instagram, not on website"}
+ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
+                    "price": "Price, highest first"}
+
+
+@router.get("/items", response_class=HTMLResponse)
+def items_page(request: Request, connection: Connection, q: str = "",
+               stage: str = "", stock: str = "", channel: str = "",
+               category: str = "", condition: str = "", view: str = "",
+               sort: str = ""):
+    """Every item, searched and filtered: the one list that replaces In
+    stock, Pipeline, Out of stock and Price drops.
+
+    The list, the counts and the choices are psells.items'; nothing is
+    worked out here. A search that is an item's bare ID goes straight to
+    that item. The filters are a GET form, so a view is an address that can
+    be bookmarked, and the page runs no script.
+    """
+    found = psells.items(connection, q=q, stage=stage, stock=stock,
+                         channel=channel, category=category,
+                         condition=condition, view=view, sort=sort)
+
+    if found["jump"] is not None:
+        return RedirectResponse(
+            request.url_for("edit_product_page", product_id=found["jump"]),
+            status_code=303)
+
+    filters = found["filters"]
+    base = request.url_for("items_page")
+
+    return templates.TemplateResponse(request, "items.html", {
+        **found,
+        "chips": [
+            {"label": label, "count": found["chips"][key],
+             "href": base.include_query_params(**chosen),
+             "current": all(filters[name] == value
+                            for name, value in chosen.items())}
+            for label, chosen, key in ITEM_CHIPS
+        ],
+        "stage_slugs": {name: value
+                        for value, name in psells.ITEM_STAGES.items()},
+        "stage_choices": psells.ITEM_STAGES,
+        "stock_choices": ITEM_STOCK_LABELS,
+        "channel_choices": ITEM_CHANNEL_LABELS,
+        "sort_choices": ITEM_SORT_LABELS,
+        "price_drops": filters["view"] == "price-drops",
+        "website_reasons_shown": filters["channel"] == "instagram-not-website",
+        "filtered": not found["defaulted"],
+    })
+
+
 # The stages whose items are still being worked on, listed item by item on the
 # pipeline page. Sold and Returned are only counted there: their items are on
 # the out-of-stock page already.

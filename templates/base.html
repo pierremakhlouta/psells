@@ -330,6 +330,66 @@
       cursor: pointer;
     }
 
+    /* The Items page: its quick views, its filters and its tags. */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0 0 1rem;
+      padding: 0;
+      list-style: none;
+    }
+    .chips a {
+      display: inline-block;
+      padding: 0.3rem 0.75rem;
+      color: inherit;
+      text-decoration: none;
+      background: #ffffff;
+      border: 1px solid #d0d7de;
+      border-radius: 999px;
+    }
+    .chips a[aria-current="page"] { font-weight: 600; border-color: #1f2328; }
+    .chips .count { font-variant-numeric: tabular-nums; color: #656d76; }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: flex-end;
+      margin: 0 0 1rem;
+    }
+    .filter { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
+    .filter.wide { flex: 1 1 16rem; }
+    .filter input, .filter select {
+      padding: 0.4rem 0.6rem;
+      font: inherit;
+      font-size: 0.95rem;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .filter-actions { display: flex; gap: 0.75rem; align-items: center; }
+    .filter-actions button, form.inline button {
+      padding: 0.4rem 0.9rem;
+      font: inherit;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+    form.inline { margin: 0; }
+
+    .tag {
+      display: inline-block;
+      padding: 0.05rem 0.5rem;
+      font-size: 0.8rem;
+      white-space: nowrap;
+      background: #eaeef2;
+      border-radius: 999px;
+    }
+    .tag.small { font-size: 0.75rem; }
+    .nowrap { white-space: nowrap; }
+
     /* The analytics page: headline figures as tiles, and its SVG charts,
        coloured here by class because no style attribute is allowed. */
     .kpis {

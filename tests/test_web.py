@@ -2070,6 +2070,7 @@ def test_there_are_templates_to_check():
 
     assert "base.html" in names
     assert "inventory.html" in names
+    assert "items.html" in names
     assert "product_form.html" in names
     assert "sale_form.html" in names
     assert "return_form.html" in names

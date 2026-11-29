@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}Items · PSells{% endblock %}
+
+{% from "macros.html" import maybe_money, form_token with context %}
+
+{#- A select whose choices are {value: label}, after an empty first choice. -#}
+{% macro select(key, label, choices, blank, chosen) %}
+<label class="filter">
+  <span>{{ label }}</span>
+  <select name="{{ key }}">
+    <option value="">{{ blank }}</option>
+    {% for value, text in choices.items() %}
+    <option value="{{ value }}"{% if chosen == value %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{#- The same, for choices that are their own labels. -#}
+{% macro plain_select(key, label, options, blank, chosen) %}
+<label class="filter">
+  <span>{{ label }}</span>
+  <select name="{{ key }}">
+    <option value="">{{ blank }}</option>
+    {% for option in options %}
+    <option value="{{ option }}"{% if chosen == option %} selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% block content %}
+<h1>Items</h1>
+<p class="lead">{% if defaulted %}Items in stock. Search or filter to see the rest.{% else %}Items matching your search and filters.{% endif %}</p>
+
+{#- The quick views, each an address with one filter, and how many items it
+    shows. -#}
+<ul class="chips" aria-label="Quick views">
+  {% for chip in chips %}
+  <li><a href="{{ chip.href }}"{% if chip.current %} aria-current="page"{% endif %}>{{ chip.label }} <span class="count">{{ chip.count }}</span></a></li>
+  {% endfor %}
+</ul>
+
+{#- A GET form, so every view is an address. The search's name must be q,
+    the route's parameter. -#}
+<form class="filters" action="{{ url_for('items_page') }}" method="get" role="search">
+  <label class="filter wide">
+    <span>Search</span>
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Name, category or ID">
+  </label>
+  {{ select("stage", "Stage", stage_choices, "Any", filters.stage) }}
+  {{ select("stock", "Stock", stock_choices, "Any", filters.stock) }}
+  {{ select("channel", "Channel", channel_choices, "Any", filters.channel) }}
+  {{ plain_select("category", "Category", categories, "Any", filters.category) }}
+  {{ plain_select("condition", "Condition", conditions, "Any", filters.condition) }}
+  {{ select("sort", "Sort", sort_choices, "Newest" if not price_drops else "Most room", filters.sort) }}
+  {% if price_drops %}<input type="hidden" name="view" value="price-drops">{% endif %}
+  <div class="filter-actions">
+    <button type="submit">Show</button>
+    {% if filtered or filters.sort %}<a href="{{ url_for('items_page') }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+{% if no_such_id %}
+<p class="form-error" role="alert">No item has that ID. These are the names and categories containing it.</p>
+{% endif %}
+
+{#- Every figure arrives worked out: the stage, the flags, the partner share
+    and the reasons are psells.items'. This file formats and never computes. -#}
+<table class="items">
+  <thead>
+    <tr>
+      <th class="num">ID</th>
+      <th>Name</th>
+      <th>Category</th>
+      <th>Condition</th>
+      <th>Stage</th>
+      <th class="num">Available</th>
+      <th class="num">Price</th>
+      <th class="num">Partner share</th>
+      <th class="num">Waiting</th>
+      {% if website_reasons_shown %}<th>Not on website</th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
+      {% if price_drops %}
+      <th class="num">Room</th>
+      <th><span class="visually-hidden">Actions</span></th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    {% set product = row.product %}
+    <tr>
+      <td class="num">{{ product.id }}</td>
+      <td><a href="{{ url_for('edit_product_page', product_id=product.id) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
+      <td>{{ product.category }}</td>
+      <td class="nowrap">{{ product.condition or "Not yet" }}</td>
+      <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
+      <td class="num">{{ product.quantity_available }}</td>
+      <td class="num">{{ maybe_money(product.listed_price_cents) }}</td>
+      <td class="num">{{ maybe_money(row.figures.payout, "Unknown") }}</td>
+      <td class="num">{% if row.out_of_stock %}{% elif row.waiting.days is none %}Unknown{% elif row.waiting.days == 1 %}1 day{% else %}{{ row.waiting.days }} days{% endif %}</td>
+      {% if website_reasons_shown %}
+      <td>{% for reason in row.website_reasons %}<span class="tag small">{{ reason }}</span> {% endfor %}</td>
+      {% elif not price_drops %}
+      <td>{% for need in row.still_needs %}<span class="tag small">{{ need }}</span> {% endfor %}</td>
+      {% endif %}
+      {% if price_drops %}
+      <td class="num">{{ row.drop.room_cents|money }}</td>
+      <td class="row-actions">
+        <form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id) }}" method="post">
+          {{ form_token() }}
+          <button type="submit">Reviewed</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="{{ 11 if price_drops else 10 }}" class="empty">
+        {%- if defaulted %}No items in stock.{% else %}No items match.{% endif -%}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
