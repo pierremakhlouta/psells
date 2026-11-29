@@ -1663,7 +1663,7 @@ def test_an_item_with_nothing_left_is_sold_or_returned(db, partner_rate):
     ({}, []),
     ({"condition": None}, ["condition"]),
     # A missing retail price is said once, not again as the unknown cut.
-    ({"retail_price_cents": None}, ["retail price"]),
+    ({"retail_price_cents": None}, ["retail"]),
     ({"partner_share_mode": "custom_amount",
       "partner_share_amount_cents": None}, ["partner share"]),
     ({"listed_price_cents": None}, ["price"]),

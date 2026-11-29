@@ -25,6 +25,7 @@ passwords and sessions are in auth.py; this file only carries the cookie.
 
 import datetime
 import os
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -68,6 +69,11 @@ templates = Jinja2Templates(
 templates.env.filters["money"] = psells.format_cents
 # And the one ratio formatter, for the analytics page's margins and shares.
 templates.env.filters["percent"] = psells.format_ratio
+# And the one date formatter for tables, "Nov 26". The year is added for a
+# date in another year, judged by the server's calendar: a date is only
+# being shown here, never counted.
+templates.env.filters["day"] = lambda day: psells.format_day(
+    day, date.today().year)
 
 
 def is_demo():

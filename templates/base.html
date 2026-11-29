@@ -35,6 +35,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}PSells{% endblock %}</title>
   <style>
+    /* The house colours: navy for the frame and the main actions, gold for
+       what is current or flagged. Gold never carries text on white, where
+       it would be too faint to read. */
+    :root {
+      --navy: #14213d;
+      --navy-soft: #1f3a68;
+      --gold: #d4a72c;
+      --gold-soft: #fbf3dc;
+      --header-height: 3.25rem;
+    }
+
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -45,10 +56,18 @@
     /* Pinned to the top of the window, so the menu stays in reach however
        far a page is scrolled. Above everything else on the page. */
     header {
-      background: #24292f;
+      background: var(--navy);
+      border-bottom: 3px solid var(--gold);
       position: sticky;
       top: 0;
       z-index: 10;
+    }
+
+    /* One line of menu on a wide screen, so its height is known and a
+       table's heading can stick just below it. */
+    @media (min-width: 761px) {
+      header { height: var(--header-height); box-sizing: border-box; }
+      header nav { flex-wrap: nowrap; }
     }
 
     nav, main {
@@ -83,6 +102,7 @@
     nav a[aria-current="page"] {
       font-weight: 600;
       text-decoration: underline;
+      text-decoration-color: var(--gold);
       text-decoration-thickness: 2px;
       text-underline-offset: 0.4em;
     }
@@ -109,8 +129,8 @@
       margin: 0;
       padding: 0.4rem 0;
       list-style: none;
-      background: #24292f;
-      border: 1px solid #57606a;
+      background: var(--navy);
+      border: 1px solid var(--navy-soft);
       border-radius: 6px;
       z-index: 11;
     }
@@ -157,15 +177,32 @@
       text-align: left;
     }
 
+    /* The table's heading stays in sight below the menu while its rows
+       scroll, and above their stretched links. On a phone the table scrolls
+       inside itself instead, and the heading scrolls with it. */
     th {
       position: sticky;
-      top: 0;
-      background: #eaeef2;
+      top: var(--header-height);
+      z-index: 2;
+      background: #e8ecf3;
+      color: var(--navy);
       font-weight: 600;
     }
 
     tbody tr:nth-child(even) { background: #f6f8fa; }
-    tbody tr:hover { background: #fff8c5; }
+    tbody tr:hover { background: var(--gold-soft); }
+
+    a { color: var(--navy-soft); }
+
+    /* A name keeps to two lines; the rest is in the item. */
+    .row-link {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      max-width: 22rem;
+    }
 
     /* Figures line up on the decimal point when every digit is the same width. */
     .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -174,6 +211,14 @@
        page stays the screen's width. */
     @media (max-width: 760px) {
       table { display: block; overflow-x: auto; }
+      th { top: 0; }
+    }
+    /* The Items table has the most columns: it scrolls inside itself up to
+       a laptop's width, and its heading sticks only above that. A table
+       that scrolls is its heading's frame, so the heading sits at its top. */
+    @media (max-width: 1100px) {
+      table.items { display: block; overflow-x: auto; }
+      table.items th { top: 0; }
     }
 
     .empty { padding: 2rem; text-align: center; color: #656d76; }
@@ -311,8 +356,8 @@
       padding: 0.35rem 1rem;
       color: #ffffff;
       text-decoration: none;
-      background: #1f883d;
-      border: 1px solid #1a7f37;
+      background: var(--navy);
+      border: 1px solid var(--navy);
       border-radius: 6px;
     }
 
@@ -371,8 +416,8 @@
       padding: 0.5rem 1.2rem;
       font: inherit;
       color: #ffffff;
-      background: #1f883d;
-      border: 1px solid #1a7f37;
+      background: var(--navy);
+      border: 1px solid var(--navy);
       border-radius: 6px;
       cursor: pointer;
     }
@@ -404,7 +449,13 @@
       border: 1px solid #d0d7de;
       border-radius: 999px;
     }
-    .chips a[aria-current="page"] { font-weight: 600; border-color: #1f2328; }
+    .chips a[aria-current="page"] {
+      font-weight: 600;
+      color: #ffffff;
+      background: var(--navy);
+      border-color: var(--gold);
+    }
+    .chips a[aria-current="page"] .count { color: #f3dc94; }
     .chips .count { font-variant-numeric: tabular-nums; color: #656d76; }
 
     .filters {
@@ -443,7 +494,27 @@
       background: #eaeef2;
       border-radius: 999px;
     }
-    .tag.small { font-size: 0.75rem; }
+    .tag.small {
+      font-size: 0.75rem;
+      color: #3d4650;
+      background: #f1f3f6;
+      border: 1px solid #d0d7de;
+    }
+    /* A colour for each stage, dark text on a pale ground. */
+    .stage-in-progress { color: #7a4b00; background: #fff1cc; }
+    .stage-needs-photos { color: #8a3500; background: #ffe4d1; }
+    .stage-ready { color: #0b4a8b; background: #dcecff; }
+    .stage-listed { color: #17633a; background: #d8f3e1; }
+    .stage-sold { color: var(--navy); background: #dde3ee; }
+    .stage-returned { color: #5b2c83; background: #eee3f7; }
+    .flag {
+      display: inline-block;
+      padding: 0.05rem 0.45rem;
+      font-size: 0.75rem;
+      color: #5c4300;
+      background: #fbecbd;
+      border-radius: 4px;
+    }
     .nowrap { white-space: nowrap; }
 
     /* The analytics page: headline figures as tiles, and its SVG charts,

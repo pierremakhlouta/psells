@@ -50,7 +50,7 @@ def test_each_row_shows_its_figures(client, db):
     assert rows["2"][4] == "Needs photos"
     assert rows["2"][9] == "photos"
     assert rows["1"][3] == "Not yet"
-    assert rows["1"][9] == "condition retail price price"
+    assert rows["1"][9] == "condition retail price"
 
 
 def test_a_mixed_out_of_stock_item_says_how_many_of_each(client, db):
@@ -239,3 +239,52 @@ def test_the_item_page_offers_sell_and_return_while_there_is_stock(client, db):
     assert 'href="http://testserver/products/1/return">Return</a>' in in_stock
     assert "/products/2/sell" not in sold_out
     assert "/products/2/return" not in sold_out
+
+
+# The look -----------------------------------------------------------------------
+
+def test_a_table_date_is_short_and_says_the_year_only_when_another():
+    assert psells.format_day(date(2026, 11, 26), 2026) == "Nov 26"
+    assert psells.format_day(date(2026, 9, 3), 2026) == "Sep 3"
+    assert psells.format_day(date(2025, 11, 26), 2026) == "Nov 26, 2025"
+
+
+def test_a_history_date_keeps_the_full_date_for_the_machine(client, db):
+    add_product(db, 1, 2)
+    add_sale(db, 1, 1, 1, date="2026-09-10")
+
+    page = client.get("/sales-history").text
+
+    assert '<time datetime="2026-09-10">' in page
+
+
+def test_every_stage_has_a_colour_of_its_own(client, db):
+    a_shop(db)
+
+    page = client.get("/items?stock=all").text
+    colours = dict(re.findall(r"\.stage-([a-z-]+) \{ (color: [^;]+; background: [^;]+);",
+                              page))
+
+    assert set(colours) == set(psells.ITEM_STAGES)
+    assert len(set(colours.values())) == len(colours)
+    for value, stage in psells.ITEM_STAGES.items():
+        row_tags = re.findall(rf'<span class="tag stage-{value}">([^<]*)</span>', page)
+        assert set(row_tags) <= {stage}
+
+
+def test_the_table_heading_sticks_below_the_menu(client):
+    page = client.get("/items").text
+
+    assert "--header-height: 3.25rem;" in page
+    assert "header { height: var(--header-height);" in page
+    assert "top: var(--header-height);" in page
+    # Where a table scrolls inside itself it is the heading's frame, and an
+    # offset there would leave a gap above the heading.
+    assert "table.items th { top: 0; }" in page
+    assert re.search(r"@media \(max-width: 760px\) \{[^}]*\}\s*th \{ top: 0; \}", page)
+
+
+def test_a_name_keeps_to_two_lines(client):
+    page = client.get("/items").text
+
+    assert "-webkit-line-clamp: 2;" in page and "line-clamp: 2;" in page

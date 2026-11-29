@@ -41,7 +41,7 @@
   <tbody>
     {% for sale in rows %}
     <tr>
-      <td>{{ sale.date }}</td>
+      <td class="nowrap"><time datetime="{{ sale.date }}">{{ sale.date|day }}</time></td>
       <td><a class="row-link" href="{{ url_for('edit_sale_page', record_id=sale.id) }}">{{ sale.name }}</a></td>
       <td>{{ sale.category }}</td>
       <td class="num">{{ sale.quantity }}</td>

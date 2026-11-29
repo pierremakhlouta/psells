@@ -519,6 +519,12 @@ def test_a_page_not_in_the_menu_marks_none(client, db):
         assert current_links(client.get(page).text) == [], page
 
 
+def day(text):
+    """A date as the history tables show it, "Sep 3", by the page's own
+    formatter, so these hold in any year."""
+    return psells.format_day(date.fromisoformat(text), date.today().year)
+
+
 def test_the_sales_page_shows_sales_history_newest_first(client, db):
     add_history(db)
 
@@ -527,11 +533,11 @@ def test_the_sales_page_shows_sales_history_newest_first(client, db):
     assert rows == [
         # Date, product, category, quantity and the partner's cut first, so
         # a picture of those shows the partner nothing of the prices.
-        ["2026-09-10", "Box Logo Hoodie", "Hoodies", "3",
+        [day("2026-09-10"), "Box Logo Hoodie", "Hoodies", "3",
          "$120.60", "$125.50", "$376.50", "$255.90"],
-        ["2026-09-03", "Jordan 1 Chicago", "Shoes", "2",
+        [day("2026-09-03"), "Jordan 1 Chicago", "Shoes", "2",
          "$66.66", "$88.00", "$176.00", "$109.34"],
-        ["2026-09-03", "Jordan 1 Chicago", "Shoes", "1",
+        [day("2026-09-03"), "Jordan 1 Chicago", "Shoes", "1",
          "$35.00", "$90.00", "$90.00", "$55.00"],
     ]
 
@@ -542,7 +548,7 @@ def test_the_sales_page_shows_what_sales_history_returns(client, db):
     rows = table_rows(client.get("/sales-history").text)
 
     assert rows == [
-        [str(sale["date"]), sale["name"], sale["category"],
+        [day(str(sale["date"])), sale["name"], sale["category"],
          str(sale["quantity"]), psells.format_cents(sale["partner_cut_cents"]),
          psells.format_cents(sale["sale_price_cents"]),
          psells.format_cents(sale["sale_total_cents"]),
@@ -571,9 +577,9 @@ def test_the_returns_page_shows_returns_newest_first_with_notes(client, db):
     rows = table_rows(client.get("/returns-history").text)
 
     assert rows == [
-        ["2026-09-12", "Jordan 1 Chicago", "Shoes", "2", ""],
-        ["2026-09-12", "Box Logo Hoodie", "Hoodies", "1", "Torn seam"],
-        ["2026-09-05", "Jordan 1 Chicago", "Shoes", "1", "Wrong size"],
+        [day("2026-09-12"), "Jordan 1 Chicago", "Shoes", "2", ""],
+        [day("2026-09-12"), "Box Logo Hoodie", "Hoodies", "1", "Torn seam"],
+        [day("2026-09-05"), "Jordan 1 Chicago", "Shoes", "1", "Wrong size"],
     ]
 
 
@@ -583,9 +589,9 @@ def test_the_payments_page_shows_payments_newest_first(client, db):
     rows = table_rows(client.get("/payments-history").text)
 
     assert rows == [
-        ["2026-09-20", "$123.45", ""],
-        ["2026-09-15", "$0.00", "Nothing owed"],
-        ["2026-09-15", "$50.00", "First transfer"],
+        [day("2026-09-20"), "$123.45", ""],
+        [day("2026-09-15"), "$0.00", "Nothing owed"],
+        [day("2026-09-15"), "$50.00", "First transfer"],
     ]
 
 
@@ -594,17 +600,17 @@ def test_the_history_pages_show_what_the_api_serves(client, db):
     money = psells.format_cents
 
     assert table_rows(client.get("/sales-history").text) == [
-        [s["date"], s["name"], s["category"], str(s["quantity"]),
+        [day(s["date"]), s["name"], s["category"], str(s["quantity"]),
          money(s["partner_cut_cents"]), money(s["sale_price_cents"]),
          money(s["sale_total_cents"]), money(s["profit_cents"])]
         for s in client.get("/sales").json()
     ]
     assert table_rows(client.get("/returns-history").text) == [
-        [r["date"], r["name"], r["category"], str(r["quantity"]), r["notes"]]
+        [day(r["date"]), r["name"], r["category"], str(r["quantity"]), r["notes"]]
         for r in client.get("/returns").json()
     ]
     assert table_rows(client.get("/payments-history").text) == [
-        [p["date"], money(p["amount_cents"]), p["notes"]]
+        [day(p["date"]), money(p["amount_cents"]), p["notes"]]
         for p in client.get("/payments").json()
     ]
 
@@ -617,7 +623,7 @@ def test_a_payment_recorded_on_the_page_appears_in_the_history(client, db):
 
     rows = table_rows(client.get("/payments-history").text)
 
-    assert rows == [["2026-09-30", "$75.25", "Cash"]]
+    assert rows == [[day("2026-09-30"), "$75.25", "Cash"]]
 
 
 def test_markup_in_history_text_is_escaped(client, db):
@@ -1962,7 +1968,8 @@ ARITHMETIC = (nodes.Add, nodes.Sub, nodes.Mul, nodes.Div, nodes.FloorDiv,
 # question to ask is whether it formats or computes.
 # percent is the analytics page's, psells.format_ratio: it turns a view's
 # fraction into text, as money turns cents into text, and works out nothing.
-ALLOWED_FILTERS = {"money", "percent"}
+# day is psells.format_day, which turns a date into "Nov 26" for a table.
+ALLOWED_FILTERS = {"money", "percent", "day"}
 
 
 def every_template():
@@ -2272,8 +2279,8 @@ def test_each_working_stage_lists_its_items_with_what_they_still_need(client,
                 for row in table_rows(client.get(f"/items?stage={stage}").text)]
 
     assert listed("in-progress") == [
-        ["2", "Product 2", "In progress", "condition retail price price"],
-        ["1", "Product 1", "In progress", "condition retail price price"]]
+        ["2", "Product 2", "In progress", "condition retail price"],
+        ["1", "Product 1", "In progress", "condition retail price"]]
     assert listed("needs-photos") == [["No items match."]]
     # Listed from before: nothing asked of it.
     assert listed("listed") == [["3", "Product 3", "Listed", ""]]
@@ -2647,7 +2654,7 @@ def test_generate_says_what_is_still_missing(client, db):
 
     assert response.status_code == 200
     assert paragraphs(response.text, "form-error")[0][0] == (
-        "Still needs condition, retail price, price "
+        "Still needs condition, retail, price "
         "before a listing can be made.")
     assert generated_boxes(response.text) == {}
     assert products_stored(db) == 0

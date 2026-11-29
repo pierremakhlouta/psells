@@ -249,6 +249,13 @@ def format_cents(cents, *, symbol=True):
     return f"{sign}{cents // 100}.{cents % 100:02d}"
 
 
+def format_day(day, this_year):
+    """A date as a table shows it: "Nov 26", and "Nov 26, 2025" when it is
+    not in this_year. For display only, as format_cents is."""
+    text = f"{day:%b} {day.day}"
+    return text if day.year == this_year else f"{text}, {day.year}"
+
+
 def format_ratio(ratio):
     """Format a ratio as a percentage, for display only: 0.6123 is "61.2%".
 
@@ -937,21 +944,23 @@ STAGES = ("In progress", "Needs photos", "Ready to list", "Listed", "Sold",
 
 
 def missing_information(product):
-    """What an item still needs before it can be listed, as the labels its
-    form uses, in the form's order; [] when nothing is missing.
+    """What an item still needs before it can be listed, as short words in
+    the form's order; [] when nothing is missing.
 
     The category, name and quantity are always there. The rest: a condition,
-    a retail price (or discontinued at retail), a partner cut that can be
-    worked out, and the listed price. Notes, details, Instagram and the
+    a retail price (or discontinued at retail), a partner share that can be
+    worked out, and the listed price, said "condition", "retail", "partner
+    share" and "price" (28 November 2026: "retail, price" reads as the
+    website's "Retail $X" does). Notes, details, Instagram and the
     Marketplace price never count; the Marketplace price did until 27
     November 2026, when Pierre made it optional. A missing retail price is
-    said once, not again as the cut it leaves unknown.
+    said once, not again as the share it leaves unknown.
     """
     missing = []
     if product["condition"] is None:
         missing.append("condition")
     if product["retail_price_cents"] is None and not product["retail_discontinued"]:
-        missing.append("retail price")
+        missing.append("retail")
     elif partner_share_for(product) is None:
         missing.append("partner share")
     if product["listed_price_cents"] is None:

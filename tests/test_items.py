@@ -109,7 +109,7 @@ def test_still_needs_is_the_missing_information_then_the_photos(partner_rate):
                "retail_discontinued": False, "listed_price_cents": None}
 
     assert psells.still_needs("In progress", product) == [
-        "condition", "retail price", "price"]
+        "condition", "retail", "price"]
     assert psells.still_needs("Needs photos", product) == ["photos"]
     for stage in ("Ready to list", "Listed", "Sold", "Returned"):
         assert psells.still_needs(stage, product) == []
