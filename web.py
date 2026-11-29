@@ -248,17 +248,6 @@ def analytics_page(request: Request):
 WORKING_STAGES = ("In progress", "Needs photos", "Ready to list", "Listed")
 
 
-def still_needs(stage, product):
-    """What the pipeline says an item still needs: the information missing
-    while it is in progress, its photos while it needs them, and nothing once
-    it is ready or listed."""
-    if stage == "In progress":
-        return ", ".join(psells.missing_information(product))
-    if stage == "Needs photos":
-        return "photos"
-    return ""
-
-
 @router.get("/pipeline", response_class=HTMLResponse)
 def pipeline_page(request: Request, connection: Connection):
     """How many items are at each stage, and the items still being worked on.
@@ -277,7 +266,7 @@ def pipeline_page(request: Request, connection: Connection):
                     for stage in WORKING_STAGES},
         "stages": [(stage, [(product, psells.listing_figures(product),
                              psells.waiting(product, on),
-                             still_needs(stage, product))
+                             ", ".join(psells.still_needs(stage, product)))
                             for product in groups[stage]])
                    for stage in WORKING_STAGES],
     })

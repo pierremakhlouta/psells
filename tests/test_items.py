@@ -1,0 +1,378 @@
+"""The Items page's list: psells.items, website_reasons and still_needs.
+
+Every filter is a question an existing function already answers, so most of
+these hold the list equal to that function's answer rather than to a list
+written out here.
+"""
+
+import itertools
+from datetime import date
+
+import pytest
+
+import psells
+import website
+from helpers import add_product, add_return, add_sale
+
+
+NEW_ITEM = {"photos_required": True, "listed": False}
+UNRESEARCHED = {"listed_price_cents": None, "retail_price_cents": None,
+                "condition": None, **NEW_ITEM}
+
+
+@pytest.fixture
+def config(partner_rate, listing_minimum, stale_days, drop_room):
+    """Every figure from the config file pinned at an invented value."""
+
+
+def add_photo(db, product_id, name=None):
+    db.execute("INSERT INTO photos (product_id, file_name) VALUES (%s, %s)",
+               (product_id, name or f"{product_id}.jpg"))
+
+
+def a_shop(db):
+    """One item at every stage, and a second In progress one.
+
+    1 In progress, 2 Needs photos, 3 Ready to list, 4 Listed (on Instagram
+    and the website), 5 Sold, 6 Returned, 7 In progress (on Instagram)."""
+    add_product(db, 1, 1, **UNRESEARCHED, name="Wool Scarf",
+                arrived_on=date(2026, 9, 1))
+    add_product(db, 2, 1, **NEW_ITEM, category="Bags", name="Canvas Tote")
+    add_product(db, 3, 1, **NEW_ITEM, condition="Open box")
+    add_photo(db, 3)
+    add_product(db, 4, 2, on_instagram=True, on_website=True,
+                listed_price_cents=12000, listed_on=date(2026, 8, 1))
+    add_photo(db, 4)
+    add_product(db, 5, 1, name="Leather Belt", listed_price_cents=3000)
+    add_sale(db, 1, 5, 1)
+    add_product(db, 6, 1)
+    add_return(db, 1, 6, 1)
+    add_product(db, 7, 1, **UNRESEARCHED, on_instagram=True,
+                arrived_on=date(2026, 7, 1))
+
+
+def ids(result):
+    return [row["product"]["id"] for row in result["rows"]]
+
+
+# website_reasons -------------------------------------------------------------
+
+def a_row(**overrides):
+    row = {"on_website": True, "listed": True, "quantity_available": 1}
+    row.update(overrides)
+    return row
+
+
+def test_an_item_meeting_all_four_conditions_has_no_reason():
+    assert psells.website_reasons(a_row(), has_photo=True) == []
+
+
+@pytest.mark.parametrize("overrides, has_photo, reason", [
+    ({"on_website": False}, True, "not ticked"),
+    ({"listed": False}, True, "not listed"),
+    ({"quantity_available": 0}, True, "no stock"),
+    ({}, False, "no photo"),
+])
+def test_each_condition_alone_gives_its_own_reason(overrides, has_photo,
+                                                   reason):
+    assert psells.website_reasons(a_row(**overrides), has_photo) == [reason]
+
+
+def test_every_reason_that_applies_is_given_in_a_fixed_order():
+    assert psells.website_reasons(
+        a_row(on_website=False, listed=False, quantity_available=0),
+        has_photo=False) == ["not ticked", "not listed", "no stock", "no photo"]
+
+
+def test_on_the_website_means_what_the_sync_sends_for_every_combination(
+        db, config):
+    """The sync's own query and website_reasons agree on all sixteen
+    combinations of the four conditions."""
+    for number, (ticked, listed, stocked, photo) in enumerate(
+            itertools.product([True, False], repeat=4), start=1):
+        add_product(db, number, 1, on_website=ticked, listed=listed)
+        if not stocked:
+            add_sale(db, number, number, 1)
+        if photo:
+            add_photo(db, number)
+
+    sent = {row["id"] for row in db.execute(website.WEBSITE_PRODUCTS)}
+    shown = set(ids(psells.items(db, channel="website")))
+
+    assert sent == shown == {1}
+
+
+# still_needs ------------------------------------------------------------------
+
+def test_still_needs_is_the_missing_information_then_the_photos(partner_rate):
+    product = {"condition": None, "retail_price_cents": None,
+               "retail_discontinued": False, "listed_price_cents": None}
+
+    assert psells.still_needs("In progress", product) == [
+        "condition", "retail price", "listed price"]
+    assert psells.still_needs("Needs photos", product) == ["photos"]
+    for stage in ("Ready to list", "Listed", "Sold", "Returned"):
+        assert psells.still_needs(stage, product) == []
+
+
+# The default and stock --------------------------------------------------------
+
+def test_with_nothing_asked_it_lists_the_items_in_stock(db, config):
+    a_shop(db)
+
+    result = psells.items(db)
+
+    assert result["defaulted"] is True
+    assert result["stock"] == "in"
+    assert set(ids(result)) == {
+        p["id"] for p in psells.in_stock_products(db)}
+
+
+@pytest.mark.parametrize("asked", [
+    {"q": "belt"}, {"stage": "sold"}, {"stock": "all"},
+    {"channel": "instagram"}, {"category": "Shoes"},
+    {"condition": "Brand new"}, {"view": "price-drops"},
+])
+def test_any_search_or_filter_drops_the_in_stock_default(db, config, asked):
+    a_shop(db)
+
+    assert psells.items(db, **asked)["defaulted"] is False
+
+
+def test_a_search_finds_a_sold_item(db, config):
+    a_shop(db)
+
+    assert ids(psells.items(db, q="belt")) == [5]
+
+
+def test_a_sort_alone_keeps_the_default(db, config):
+    a_shop(db)
+
+    result = psells.items(db, sort="price")
+
+    assert result["defaulted"] is True
+    assert 5 not in ids(result)
+
+
+@pytest.mark.parametrize("stock, listing", [
+    ("in", psells.in_stock_products), ("out", psells.out_of_stock_products),
+    ("all", psells.all_products),
+])
+def test_each_stock_choice_is_the_list_that_function_gives(db, config, stock,
+                                                           listing):
+    a_shop(db)
+
+    assert sorted(ids(psells.items(db, stock=stock))) == [
+        p["id"] for p in listing(db)]
+
+
+def test_an_item_out_of_stock_says_why(db, config):
+    a_shop(db)
+
+    reasons = {row["product"]["id"]: row["out_of_stock"]
+               for row in psells.items(db, stock="all")["rows"]}
+
+    assert reasons[5] == "Sold out"
+    assert reasons[6] == "Returned"
+    assert reasons[4] is None
+
+
+# Search and the ID jump -------------------------------------------------------
+
+@pytest.mark.parametrize("typed", ["4", "#4", "  4 "])
+def test_a_bare_id_jumps_to_the_item(db, config, typed):
+    a_shop(db)
+
+    assert psells.items(db, q=typed) == {"jump": 4}
+
+
+def test_a_bare_id_jumps_to_a_sold_item_too(db, config):
+    a_shop(db)
+
+    assert psells.items(db, q="5") == {"jump": 5}
+
+
+def test_a_number_that_is_no_items_id_says_so_and_searches_names(db, config):
+    a_shop(db)
+    add_product(db, 8, 1, name="iPhone 99 case")
+
+    result = psells.items(db, q="99")
+
+    assert result["no_such_id"] is True
+    assert ids(result) == [8]
+
+
+def test_a_search_matches_names_and_categories_as_the_cli_does(db, config):
+    a_shop(db)
+    everything = psells.all_products(db)
+
+    for term in ("bags", "SCARF", "o"):
+        assert sorted(ids(psells.items(db, q=term))) == [
+            p["id"] for p in
+            psells.find_items_by_name_or_category(everything, term)]
+        assert psells.items(db, q=term)["no_such_id"] is False
+
+
+# Stages, channels, category and condition --------------------------------------
+
+def test_each_stage_is_that_stages_group_in_the_pipeline(db, config):
+    a_shop(db)
+    groups = psells.pipeline(db)
+
+    for value, stage in psells.ITEM_STAGES.items():
+        assert sorted(ids(psells.items(db, stage=value))) == sorted(
+            p["id"] for p in groups[stage])
+
+
+def test_each_row_carries_its_stage_and_what_it_still_needs(db, config):
+    a_shop(db)
+
+    rows = {row["product"]["id"]: row
+            for row in psells.items(db, stock="all")["rows"]}
+
+    assert rows[2]["stage"] == "Needs photos"
+    assert rows[2]["still_needs"] == ["photos"]
+    assert rows[1]["still_needs"] == psells.missing_information(
+        rows[1]["product"])
+    assert rows[4]["still_needs"] == []
+
+
+def test_the_channels(db, config):
+    a_shop(db)
+
+    assert sorted(ids(psells.items(db, channel="instagram"))) == [4, 7]
+    assert ids(psells.items(db, channel="website")) == [4]
+    assert ids(psells.items(db, channel="instagram-not-website")) == [7]
+
+
+def test_on_instagram_not_on_website_carries_the_reasons(db, config):
+    a_shop(db)
+
+    [row] = psells.items(db, channel="instagram-not-website")["rows"]
+
+    assert row["website_reasons"] == ["not ticked", "not listed", "no photo"]
+
+
+def test_category_and_condition_match_exactly(db, config):
+    a_shop(db)
+
+    assert ids(psells.items(db, category="Bags")) == [2]
+    assert ids(psells.items(db, category="bag")) == []
+    assert ids(psells.items(db, condition="Open box")) == [3]
+
+
+def test_the_choices_offered_are_the_values_items_have(db, config):
+    a_shop(db)
+
+    result = psells.items(db)
+
+    assert result["categories"] == ["Bags", "Shoes"]
+    assert result["conditions"] == ["Brand new", "Open box"]
+
+
+def test_filters_combine(db, config):
+    a_shop(db)
+
+    assert ids(psells.items(db, category="Shoes", stock="out")) == [6, 5]
+
+
+@pytest.mark.parametrize("asked", [
+    {"stage": "bogus"}, {"stock": "some"}, {"channel": "tiktok"},
+    {"view": "x"}, {"sort": "random"},
+])
+def test_an_unknown_value_is_ignored(db, config, asked):
+    a_shop(db)
+
+    result = psells.items(db, **asked)
+
+    assert result["defaulted"] is True
+    assert ids(result) == ids(psells.items(db))
+
+
+# Price drops and the chips ------------------------------------------------------
+
+def a_shop_with_drops(db):
+    add_product(db, 1, 1, listed_price_cents=9000, listed_on=date(2026, 1, 1))
+    add_product(db, 2, 1, listed_price_cents=19000, listed_on=date(2026, 1, 1))
+    # Listed today: not waiting long enough to be a price drop.
+    add_product(db, 3, 1, listed_price_cents=9000, listed_on=psells.today(db))
+
+
+def test_the_price_drops_view_is_price_drops_in_its_order(db, config):
+    a_shop_with_drops(db)
+
+    result = psells.items(db, view="price-drops")
+
+    assert ids(result) == [d["product"]["id"] for d in psells.price_drops(db)]
+    assert ids(result) == [2, 1]
+    assert result["rows"][0]["drop"] == psells.price_drops(db)[0]
+
+
+def test_a_row_off_the_price_drops_list_has_no_drop(db, config):
+    a_shop_with_drops(db)
+
+    rows = {row["product"]["id"]: row for row in psells.items(db)["rows"]}
+
+    assert rows[3]["drop"] is None
+
+
+def test_the_chips_count_what_each_quick_view_shows(db, config):
+    a_shop(db)
+    add_product(db, 8, 1, listed_price_cents=19000, listed_on=date(2026, 1, 1))
+
+    chips = psells.items(db)["chips"]
+
+    assert chips == {
+        "needs-photos": len(ids(psells.items(db, stage="needs-photos"))),
+        "ready": len(ids(psells.items(db, stage="ready"))),
+        "listed": len(ids(psells.items(db, stage="listed"))),
+        "price-drops": len(ids(psells.items(db, view="price-drops"))),
+        "instagram-not-website": len(ids(
+            psells.items(db, channel="instagram-not-website"))),
+    }
+    assert chips["price-drops"] == len(psells.price_drops(db)) > 0
+
+
+def test_the_chips_do_not_change_with_the_filters(db, config):
+    a_shop(db)
+
+    assert psells.items(db, q="belt")["chips"] == psells.items(db)["chips"]
+
+
+# Sorting ------------------------------------------------------------------------
+
+def test_newest_first_by_default(db, config):
+    a_shop(db)
+
+    assert ids(psells.items(db, stock="all")) == [7, 6, 5, 4, 3, 2, 1]
+
+
+def test_waiting_longest_is_the_pipelines_order(db, config):
+    a_shop(db)
+
+    result = psells.items(db, stock="all", sort="waiting")
+
+    assert ids(result) == [p["id"] for p in sorted(
+        psells.all_products(db), key=psells.oldest_first)]
+
+
+def test_price_highest_first_and_none_last(db, config):
+    a_shop(db)
+    # A free item is still a price, so it comes before the unpriced ones.
+    add_product(db, 8, 1, listed_price_cents=0)
+
+    prices = [row["product"]["listed_price_cents"]
+              for row in psells.items(db, stock="all", sort="price")["rows"]]
+
+    assert prices[0] == 12000
+    assert prices[-3:] == [0, None, None]
+    known = [price for price in prices if price is not None]
+    assert known == sorted(known, reverse=True)
+
+
+def test_a_sort_asked_for_overrides_the_price_drops_order(db, config):
+    a_shop_with_drops(db)
+
+    assert ids(psells.items(db, view="price-drops", sort="newest")) == [2, 1]
+    assert ids(psells.items(db, view="price-drops", sort="waiting")) == [1, 2]
+

@@ -985,6 +985,14 @@ def product_stage(product, has_photo):
     return "Ready to list"
 
 
+def oldest_first(product):
+    """The sort key that puts the item waiting longest first: by the date its
+    wait counts from, an unknown date (from before the workflow) older than
+    any known one, then by id."""
+    since = waiting_since(product)
+    return (since is not None, since or date.min, product["id"])
+
+
 def pipeline(connection):
     """Every product under the stage product_stage gives it, as
     {stage: [product, ...]} with every stage in STAGES order, empty or not.
@@ -1003,12 +1011,6 @@ def pipeline(connection):
         groups[product_stage(product, product["id"] in photographed)].append(
             product)
 
-    # Oldest first by the date the item's wait counts from; an unknown date
-    # is from before the workflow, so older than any known one.
-    def oldest_first(product):
-        since = waiting_since(product)
-        return (since is not None, since or date.min, product["id"])
-
     for products in groups.values():
         products.sort(key=oldest_first)
 
@@ -1018,6 +1020,208 @@ def pipeline(connection):
 def stage_counts(groups):
     """How many products are at each stage, from pipeline's groups."""
     return {stage: len(products) for stage, products in groups.items()}
+
+
+# The Items page ----------------------------------------------------------------
+#
+# One list of every item, narrowed by a search and filters that arrive as the
+# page's query. Every filter is a question an existing function already
+# answers: the stage is product_stage's, the price drops are price_drops',
+# the wait is waiting's. Nothing here is a new rule.
+
+def website_reasons(product, has_photo):
+    """Why an item is not on the public website, as short tags in a fixed
+    order; [] when it is.
+
+    The same four conditions as website.WEBSITE_PRODUCTS, the query the sync
+    sends from, which is left as it is; a test holds the two equal on every
+    combination. An item the sync leaves out for breaking one of the site's
+    limits (website.item_problem) still counts as on the website here: those
+    need its photos' hashes and sizes, and the Home status line names them.
+    """
+    reasons = []
+    if not product["on_website"]:
+        reasons.append("not ticked")
+    if not product["listed"]:
+        reasons.append("not listed")
+    if not product["quantity_available"] > 0:
+        reasons.append("no stock")
+    if not has_photo:
+        reasons.append("no photo")
+    return reasons
+
+
+def still_needs(stage, product):
+    """What an item still needs before it can be listed, as tags: the
+    information missing while it is In progress, its photos while it Needs
+    photos, and nothing at any other stage."""
+    if stage == "In progress":
+        return missing_information(product)
+    if stage == "Needs photos":
+        return ["photos"]
+    return []
+
+
+# The values each filter takes in the page's address, and what each means.
+ITEM_STAGES = {"in-progress": "In progress", "needs-photos": "Needs photos",
+               "ready": "Ready to list", "listed": "Listed", "sold": "Sold",
+               "returned": "Returned"}
+ITEM_STOCK = ("in", "out", "all")
+ITEM_CHANNELS = ("instagram", "website", "instagram-not-website")
+ITEM_VIEWS = ("price-drops",)
+ITEM_SORTS = ("newest", "waiting", "price")
+
+# A bare item ID, with or without the # the pages print before one.
+ITEM_ID = re.compile(r"#?(\d{1,9})")
+
+
+def item_filters(q="", stage="", stock="", channel="", category="",
+                 condition="", view="", sort=""):
+    """The filters the Items page was asked for, each stripped, and each of
+    the fixed-choice ones dropped when it is not one of its values, so a
+    mistyped address shows the default list rather than an error. Category
+    and condition are matched exactly as typed: a value no item has finds
+    nothing, which is what was asked."""
+    def choice(value, values):
+        value = value.strip()
+        return value if value in values else ""
+
+    return {
+        "q": q.strip(),
+        "stage": choice(stage, ITEM_STAGES),
+        "stock": choice(stock, ITEM_STOCK),
+        "channel": choice(channel, ITEM_CHANNELS),
+        "category": category.strip(),
+        "condition": condition.strip(),
+        "view": choice(view, ITEM_VIEWS),
+        "sort": choice(sort, ITEM_SORTS),
+    }
+
+
+def items(connection, **asked):
+    """The Items page: every item, narrowed by item_filters(**asked).
+
+    With no search or filter at all it shows the items in stock, the list
+    the page replaced; any search or filter, a Sold or Returned stage among
+    them, drops that default, so a search finds a sold item too. stock=all
+    asks for every item outright.
+
+    A search that is a bare ID (42 or #42) of an existing item returns only
+    {"jump": id}: the page goes straight to it. Any other search matches
+    names and categories, as find_items_by_name_or_category does; a bare
+    number that is no item's ID is searched for that way and no_such_id says
+    so.
+
+    Sorted newest first (highest ID), or by waiting (oldest_first, as the
+    pipeline orders a stage) or price (highest listed price first, none
+    last). The Price drops view keeps price_drops' order, most room first,
+    unless a sort was asked for.
+
+    Each row: product, stage, figures (listing_figures), waiting, still_needs,
+    website_reasons, out_of_stock (out_of_stock_reason, or None in stock),
+    and drop (its price_drops entry, or None). chips counts what each quick
+    view would show, over every item.
+    """
+    filters = item_filters(**asked)
+
+    found = ITEM_ID.fullmatch(filters["q"])
+    if found and connection.execute(
+            "SELECT 1 FROM products WHERE id = %s",
+            (int(found.group(1)),)).fetchone():
+        return {"jump": int(found.group(1))}
+
+    everything = all_products(connection)
+    photographed = {row["product_id"] for row in connection.execute(
+        "SELECT DISTINCT product_id FROM photos").fetchall()}
+    drops = {drop["product"]["id"]: drop for drop in price_drops(connection)}
+    on = today(connection)
+
+    rows = []
+    for product in everything:
+        has_photo = product["id"] in photographed
+        stage = product_stage(product, has_photo)
+        rows.append({
+            "product": product,
+            "stage": stage,
+            "figures": listing_figures(product),
+            "waiting": waiting(product, on),
+            "still_needs": still_needs(stage, product),
+            "website_reasons": website_reasons(product, has_photo),
+            "out_of_stock": (None if product["quantity_available"] > 0
+                             else out_of_stock_reason(product)),
+            "drop": drops.get(product["id"]),
+        })
+
+    stages = {stage: sum(1 for row in rows if row["stage"] == stage)
+              for stage in STAGES}
+    chips = {
+        "needs-photos": stages["Needs photos"],
+        "ready": stages["Ready to list"],
+        "listed": stages["Listed"],
+        "price-drops": len(drops),
+        "instagram-not-website": sum(
+            1 for row in rows
+            if row["product"]["on_instagram"] and row["website_reasons"]),
+    }
+
+    defaulted = not any(filters[key] for key in (
+        "q", "stage", "stock", "channel", "category", "condition", "view"))
+    stock = "in" if defaulted else filters["stock"]
+
+    if filters["q"]:
+        matching = {product["id"] for product in
+                    find_items_by_name_or_category(everything, filters["q"])}
+        rows = [row for row in rows if row["product"]["id"] in matching]
+    if filters["stage"]:
+        rows = [row for row in rows
+                if row["stage"] == ITEM_STAGES[filters["stage"]]]
+    if stock == "in":
+        rows = [row for row in rows if row["product"]["quantity_available"] > 0]
+    elif stock == "out":
+        rows = [row for row in rows
+                if not row["product"]["quantity_available"] > 0]
+    if filters["channel"] == "instagram":
+        rows = [row for row in rows if row["product"]["on_instagram"]]
+    elif filters["channel"] == "website":
+        rows = [row for row in rows if not row["website_reasons"]]
+    elif filters["channel"] == "instagram-not-website":
+        rows = [row for row in rows
+                if row["product"]["on_instagram"] and row["website_reasons"]]
+    if filters["category"]:
+        rows = [row for row in rows
+                if row["product"]["category"] == filters["category"]]
+    if filters["condition"]:
+        rows = [row for row in rows
+                if row["product"]["condition"] == filters["condition"]]
+    if filters["view"] == "price-drops":
+        rows = [row for row in rows if row["drop"] is not None]
+
+    sort = filters["sort"]
+    if sort == "waiting":
+        rows.sort(key=lambda row: oldest_first(row["product"]))
+    elif sort == "price":
+        rows.sort(key=lambda row: (
+            row["product"]["listed_price_cents"] is None,
+            -(row["product"]["listed_price_cents"] or 0),
+            row["product"]["id"]))
+    elif filters["view"] == "price-drops":
+        order = list(drops)
+        rows.sort(key=lambda row: order.index(row["product"]["id"]))
+    else:
+        rows.sort(key=lambda row: -row["product"]["id"])
+
+    return {
+        "jump": None,
+        "no_such_id": found is not None,
+        "filters": filters,
+        "stock": stock,
+        "defaulted": defaulted,
+        "rows": rows,
+        "chips": chips,
+        "categories": sorted({product["category"] for product in everything}),
+        "conditions": sorted({product["condition"] for product in everything
+                              if product["condition"] is not None}),
+    }
 
 
 def unknown_payout_problem(product):

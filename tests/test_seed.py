@@ -162,6 +162,17 @@ def test_the_next_row_of_each_kind_gets_the_id_after_the_seed(seeded):
 
 # The workflow -------------------------------------------------------------------
 
+def test_the_items_pages_website_filter_is_what_the_sync_sends(seeded):
+    """The seed's ticked items, one of them unlisted, as the sync's own
+    query and the Items page's filter each find them."""
+    import website
+
+    sent = {row["id"] for row in seeded.execute(website.WEBSITE_PRODUCTS)}
+    shown = {row["product"]["id"]
+             for row in psells.items(seeded, channel="website")["rows"]}
+
+    assert sent == shown == {86, 87}
+
 def test_every_stage_has_items_and_both_flags_show(seeded):
     groups = psells.pipeline(seeded)
     on = psells.today(seeded)
