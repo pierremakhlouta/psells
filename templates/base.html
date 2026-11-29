@@ -321,6 +321,11 @@
 
     .lead { color: #656d76; margin: 0 0 1rem; max-width: 70ch; }
 
+    /* The longer explanation, folded under the page's one line. */
+    .how { margin: -0.5rem 0 1rem; max-width: 70ch; color: #656d76; }
+    .how summary { cursor: pointer; width: max-content; }
+    .how p { margin: 0.5rem 0 0; }
+
     .visually-hidden {
       position: absolute;
       width: 1px;
@@ -503,7 +508,7 @@
       {{ nav_menu("Payments", [("add_payment_page", "Record payment"),
                                ("payments_history_page", "Payment history")]) }}
       {{ nav_link('analytics_page', 'Analytics') }}
-      {{ nav_link('add_product_page', 'Add product', class="button") }}
+      {{ nav_link('add_product_page', 'Add item', class="button") }}
       {{ nav_link('settings_page', '⚙', class="gear", title="Settings") }}
       {#- A form, not a link: logging out is a POST. -#}
       <form class="logout" action="{{ url_for('logout') }}" method="post">

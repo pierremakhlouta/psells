@@ -243,8 +243,8 @@ def test_a_product_with_photos_is_deleted_only_once_they_are(db, photo_dir):
 
     assert psells.deletion_blocker(db, 1) is None
     assert psells.photo_blocker(db, 1) == (
-        "This product has 2 photos. Delete them from its Edit page first, "
-        "then delete the product.")
+        "This item has 2 photos. Delete them from its page first, "
+        "then delete the item.")
     with pytest.raises(psells.DeleteRefused, match="2 photos"):
         psells.delete_product(db, 1)
 
@@ -551,8 +551,8 @@ def test_a_product_with_photos_offers_no_delete_until_they_are_gone(client, db):
     page = client.get("/products/1/delete").text
 
     assert paragraphs(page, "form-error")[0][0] == (
-        "This product has 1 photo. Delete it from its Edit page first, then "
-        "delete the product.")
+        "This item has 1 photo. Delete it from its page first, then "
+        "delete the item.")
     assert forms(page) == []
     assert client.post("/products/1/delete").status_code == 409
     assert psells.find_items_by_name_or_category(psells.all_products(db),

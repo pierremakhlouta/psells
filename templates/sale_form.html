@@ -10,12 +10,12 @@
 {#- What is being sold, and the partner cut per unit that recording it will
     freeze onto the sale. Every figure arrives worked out: available from
     products_view, the cut from partner_share_for. -#}
-<section class="dashboard" aria-label="Product">
+<section class="dashboard" aria-label="Item">
   <dl>
-    <div><dt>Product</dt><dd>{{ product.name }}, id {{ product.id }}</dd></div>
+    <div><dt>Item</dt><dd>{{ product.name }}, ID {{ product.id }}</dd></div>
     <div><dt>Available</dt><dd class="num">{{ product.quantity_available }}</dd></div>
-    <div><dt>Listed price</dt><dd class="num">{{ maybe_money(product.listed_price_cents) }}</dd></div>
-    <div><dt>Partner cut per unit</dt><dd class="num">{{ maybe_money(partner_cut, "Unknown") }}</dd></div>
+    <div><dt>Price</dt><dd class="num">{{ maybe_money(product.listed_price_cents) }}</dd></div>
+    <div><dt>Partner share per unit</dt><dd class="num">{{ maybe_money(partner_cut, "Unknown") }}</dd></div>
   </dl>
 </section>
 
@@ -23,8 +23,8 @@
 
 {#- create_sale refuses it too; this says so before anything is typed. -#}
 <p class="form-error" role="alert">This item has no retail price yet, so the
-  partner payout is unknown. Enter the retail price or a fixed payout with
-  <a href="{{ url_for('edit_product_page', product_id=product.id) }}">Edit</a>
+  partner share is unknown. Enter the retail price or a fixed partner share on
+  <a href="{{ url_for('edit_product_page', product_id=product.id) }}">its page</a>
   before selling it.</p>
 
 {% elif product.quantity_available > 0 %}
@@ -38,7 +38,7 @@
 <form class="product-form" action="{{ url_for('sell_product_submit', product_id=product.id) }}" method="post">
   {{ form_token() }}
   {{ field("quantity", "Quantity sold", inputmode="numeric", required=true) }}
-  {{ field("sale_price", "Sale price per unit ($)", hint=("Listed at " ~ product.listed_price_cents|money ~ "." if product.listed_price_cents is not none else ""), inputmode="decimal", required=true) }}
+  {{ field("sale_price", "Sale price per unit ($)", hint=("Priced at " ~ product.listed_price_cents|money ~ "." if product.listed_price_cents is not none else ""), inputmode="decimal", required=true) }}
   {{ field("date", "Date", hint="Today unless you change it.", type="date") }}
 
   <div class="actions">

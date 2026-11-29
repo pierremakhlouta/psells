@@ -6,13 +6,17 @@
 
 {% block content %}
 <h1>Record a return</h1>
-<p class="lead">Unsold stock sent back to the partner. It leaves the units
-  available and changes no money figure: revenue, profit and the partner's
-  balance come from sales and payments.</p>
+<p class="lead">Unsold stock sent back to the partner.</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>A return lowers the units available and changes no money figure:
+    revenue, profit and the partner's balance come from sales and
+    payments.</p>
+</details>
 
-<section class="dashboard" aria-label="Product">
+<section class="dashboard" aria-label="Item">
   <dl>
-    <div><dt>Product</dt><dd>{{ product.name }}, id {{ product.id }}</dd></div>
+    <div><dt>Item</dt><dd>{{ product.name }}, ID {{ product.id }}</dd></div>
     <div><dt>Available</dt><dd class="num">{{ product.quantity_available }}</dd></div>
     <div><dt>Sold</dt><dd class="num">{{ product.quantity_sold }}</dd></div>
     <div><dt>Returned so far</dt><dd class="num">{{ product.quantity_returned }}</dd></div>

@@ -1385,10 +1385,10 @@ def test_a_deleted_products_id_is_never_given_to_the_next_one(db):
 
 
 @pytest.mark.parametrize("sales, returns, sentence", [
-    (1, 0, "This product has 1 sale recorded against it."),
-    (2, 0, "This product has 2 sales recorded against it."),
-    (0, 1, "This product has 1 return recorded against it."),
-    (2, 3, "This product has 2 sales and 3 returns recorded against it."),
+    (1, 0, "This item has 1 sale recorded against it."),
+    (2, 0, "This item has 2 sales recorded against it."),
+    (0, 1, "This item has 1 return recorded against it."),
+    (2, 3, "This item has 2 sales and 3 returns recorded against it."),
 ])
 def test_history_blocks_the_delete_with_a_sentence(db, sales, returns,
                                                    sentence):
@@ -1525,7 +1525,7 @@ def test_an_item_without_a_payout_cannot_be_sold(db, partner_rate):
     add_product(db, 1, quantity_received=2, retail_price_cents=None,
                 listed_price_cents=None, condition=None)
 
-    with pytest.raises(psells.SaleError, match="partner payout is unknown"):
+    with pytest.raises(psells.SaleError, match="partner share is unknown"):
         psells.create_sale(db, 1, 1, 5000, "2026-10-18")
     assert db.execute("SELECT count(*) AS n FROM sales").fetchone()["n"] == 0
 
@@ -1566,7 +1566,7 @@ def test_listed_is_ticked_only_once_nothing_is_missing(db, partner_rate):
 
     assert refused.value.problems["listed"] == (
         "Tick Listed once the item has everything: it still needs "
-        "listed price and photos.")
+        "price and photos.")
     assert view_row(db)["listed"] is False
 
 
@@ -1589,7 +1589,7 @@ def test_a_listed_item_keeps_its_listed_price(db, partner_rate):
         psells.update_product(db, 1, **new_product(listed_price_cents=None))
 
     assert refused.value.problems["listed"].startswith(
-        "A listed item needs its listed price.")
+        "A listed item needs its price.")
 
 
 def test_an_item_listed_before_is_never_refused_for_what_it_lacks(db,
@@ -1665,8 +1665,8 @@ def test_an_item_with_nothing_left_is_sold_or_returned(db, partner_rate):
     # A missing retail price is said once, not again as the unknown cut.
     ({"retail_price_cents": None}, ["retail price"]),
     ({"partner_share_mode": "custom_amount",
-      "partner_share_amount_cents": None}, ["partner cut"]),
-    ({"listed_price_cents": None}, ["listed price"]),
+      "partner_share_amount_cents": None}, ["partner share"]),
+    ({"listed_price_cents": None}, ["price"]),
     # Optional since 27 November 2026.
     ({"marketplace_price_cents": None}, []),
     # Discontinued at retail, with its fixed payout, lacks nothing.

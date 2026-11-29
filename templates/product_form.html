@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}{% if product %}Edit {{ product.name }}{% else %}Add a product{% endif %} · PSells{% endblock %}
+{% block title %}{% if product %}Edit {{ product.name }}{% else %}Add an item{% endif %} · PSells{% endblock %}
 
 {% from "macros.html" import choice, field, form_token, maybe_money with context %}
 
 {% block content %}
 {% if product %}
-<h1>Edit product {{ product.id }}</h1>
+<h1>Edit item {{ product.id }}</h1>
 {#- Selling and returning start here, not from the list's rows. Only while
     there is a unit to sell or return. -#}
 {% if product.quantity_available > 0 %}
@@ -16,30 +16,38 @@
 </p>
 {% endif %}
 <p class="lead">Arrived {{ product.arrived_on or "before PSells recorded it" }}{% if product.listed %}, listed {{ product.listed_on or "before PSells recorded it" }}{% endif %}{% if product.price_reviewed_on %}, price last reviewed {{ product.price_reviewed_on }}{% endif %}.
-  Sold {{ product.quantity_sold }}, returned {{ product.quantity_returned }}.
-  Quantity received cannot go below the units that have left.
-  Changing the partner share affects later sales only.</p>
+  Sold {{ product.quantity_sold }}, returned {{ product.quantity_returned }}.</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>Quantity received cannot go below the units that have left. Changing
+    the partner share affects later sales only: a sale keeps the share it
+    was recorded with.</p>
+</details>
 
 {#- figures is listing_figures for the product as saved: this file shows it
     and computes nothing. -#}
 <section class="dashboard" aria-label="Listing figures">
   <dl>
-    <div><dt>Partner payout per unit</dt><dd class="num">{{ maybe_money(figures.payout, "Unknown") }}</dd></div>
-    <div><dt>Profit at the listed price</dt><dd class="num">{{ maybe_money(figures.profit, "Unknown") }}</dd></div>
+    <div><dt>Partner share per unit</dt><dd class="num">{{ maybe_money(figures.payout, "Unknown") }}</dd></div>
+    <div><dt>Profit at this price</dt><dd class="num">{{ maybe_money(figures.profit, "Unknown") }}</dd></div>
   </dl>
 </section>
 {% if figures.not_worth_listing %}
-<p class="notice" role="status"><strong>Not worth listing.</strong> The profit at the listed price is under your minimum.</p>
+<p class="notice" role="status"><strong>Not worth listing.</strong> The profit at this price is under your minimum.</p>
 {% endif %}
 {% else %}
-<h1>Add a product</h1>
-<p class="lead">Only the category, name and quantity are needed when an item
-  arrives. The rest can be filled in later, with Edit, as it is researched and
-  listed.</p>
+<h1>Add an item</h1>
+<p class="lead">Only the category, name and quantity are needed.</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>The condition and price can go in now or later. Everything else is
+    under More details, and can be filled in on the item's page as it is
+    researched and listed.</p>
+</details>
 {% endif %}
 
 {% if added %}
-<p class="notice" role="status">Added {{ product.name }}, id {{ product.id }}.</p>
+<p class="notice" role="status">Added {{ product.name }}, ID {{ product.id }}.</p>
 {% endif %}
 {% if saved %}
 <p class="notice" role="status">Saved.</p>
@@ -51,7 +59,7 @@
 {% endif %}
 {% if errors %}
 <p class="form-error" role="alert">
-  {%- if product %}Nothing was saved.{% else %}The product was not added.{% endif %} Fix the fields marked below.
+  {%- if product %}Nothing was saved.{% else %}The item was not added.{% endif %} Fix the fields marked below.
   {%- if photos_dropped %} The photos chosen were not kept either; choose them again.{% endif %}</p>
 {% endif %}
 
@@ -76,7 +84,7 @@
     {{ field("name", "Name", required=true) }}
     {{ field("quantity_received", "Quantity received", inputmode="numeric", required=true) }}
     {{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}
-    {% if not product %}{{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
+    {% if not product %}{{ field("listed_price", "Price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
   </fieldset>
 
   {#- On Add, everything an arriving item can do without stays folded under
@@ -111,13 +119,13 @@
         <option value="{{ mode }}"{% if values.partner_share_mode == mode %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <small>A product discontinued at retail takes a fixed amount.</small>
+      <small>An item discontinued at retail takes a fixed amount.</small>
       {% if errors.partner_share_mode %}<p class="error">{{ errors.partner_share_mode }}</p>{% endif %}
     </div>
 
     {{ field("partner_share_percent", "Partner percentage (%)", inputmode="decimal", only="only-percent") }}
     {{ field("partner_share_amount", "Partner amount per unit ($)", inputmode="decimal", only="only-amount") }}
-    {% if product %}{{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
+    {% if product %}{{ field("listed_price", "Price ($)", hint="The price it will be posted at.", inputmode="decimal") }}{% endif %}
   </fieldset>
 
   <fieldset class="form-section">
@@ -187,7 +195,7 @@
 
   <div class="actions">
     {#- The saving button first, so Enter in a field saves, as before. -#}
-    <button type="submit">{% if product %}Save changes{% else %}Add product{% endif %}</button>
+    <button type="submit">{% if product %}Save changes{% else %}Add item{% endif %}</button>
     <button type="submit" name="generate" value="yes">Generate listing</button>
     {#- back is a fixed word for the page the edit was opened from. -#}
     <a href="{{ url_for('items_page').include_query_params(view='price-drops') if back == 'price-drops' else url_for('items_page') }}">Cancel</a>
@@ -203,7 +211,7 @@
     {% elif preview.problems %}
     <p class="form-error" role="alert">Fix the fields marked above first.</p>
     {% else %}
-    <p class="lead">From what is typed above; not saved until you press {% if product %}Save changes{% else %}Add product{% endif %}. Choose any photos last: the page has reloaded.</p>
+    <p class="lead">From what is typed above; not saved until you press {% if product %}Save changes{% else %}Add item{% endif %}. Choose any photos last: the page has reloaded.</p>
     {% for platform, text in preview.listings.items() %}
     {% set label = "Facebook" if platform == "facebook" else "Instagram" %}
     <label for="generated-{{ platform }}">{{ label }}</label>
@@ -276,6 +284,6 @@
   <p class="lead"><a href="#photo-picker">Add photos</a> in the form above; they are kept when you press Save changes.</p>
 </section>
 
-<p><a href="{{ url_for('delete_product_page', product_id=product.id) }}">Delete this product</a></p>
+<p><a href="{{ url_for('delete_product_page', product_id=product.id) }}">Delete this item</a></p>
 {% endif %}
 {% endblock %}

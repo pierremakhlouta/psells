@@ -4,7 +4,12 @@
 
 {% block content %}
 <h1>Sales history</h1>
-<p class="lead">Every sale, newest first. Each row's figures are the ones frozen when it sold, so a later edit to the product never changes them.</p>
+<p class="lead">Every sale, newest first.</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>Each row's figures are the ones frozen when it sold, so a later edit to
+    the item never changes them. Click a row to correct or delete a sale.</p>
+</details>
 
 {#- Each sale arrives with sale_total_cents, partner_cut_cents and profit_cents
     worked out by psells.sales_history from the sale's own columns. This file
@@ -21,13 +26,13 @@
   <thead>
     <tr>
       <th>Date</th>
-      <th>Product</th>
+      <th>Item</th>
       <th>Category</th>
       {#- The partner's cut sits beside the quantity, before what the sale
           went for, so a picture of the first five columns shows the partner
           what they are owed and nothing of the prices. -#}
       <th class="num">Quantity</th>
-      <th class="num">Partner cut</th>
+      <th class="num">Partner share</th>
       <th class="num">Price each</th>
       <th class="num">Sale total</th>
       <th class="num">Profit</th>

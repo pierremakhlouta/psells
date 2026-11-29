@@ -505,7 +505,7 @@ def current_links(html):
     ("/items", "Items"),
     ("/sales-history", "Sales history"), ("/returns-history", "Returns history"),
     ("/payments-history", "Payment history"), ("/analytics", "Analytics"),
-    ("/products/new", "Add product"), ("/payments/new", "Record payment"),
+    ("/products/new", "Add item"), ("/payments/new", "Record payment"),
     ("/settings", "\u2699"),
 ])
 def test_the_menu_marks_the_page_being_shown(client, db, path, label):
@@ -685,8 +685,8 @@ def test_a_sale_edit_form_starts_from_the_sale_and_shows_what_stays(client,
     assert form["action"].endswith("/sales-history/3/edit")
     assert form_data(form) == {"quantity": "2", "sale_price": "88.00",
                                "date": "2026-09-03"}
-    assert figures(page)["Product"] == "Jordan 1 Chicago, id 1"
-    assert figures(page)["Partner cut per unit, frozen"] == "$33.33"
+    assert figures(page)["Item"] == "Jordan 1 Chicago, ID 1"
+    assert figures(page)["Partner share per unit, frozen"] == "$33.33"
     assert figures(page)["Available now"] == str(
         web.find_product(db, 1)["quantity_available"])
 
@@ -944,9 +944,9 @@ def test_after_adding_the_items_page_shows_it_and_says_so(client, db):
     page = submit_add_form(client, follow_redirects=True, **GOOD).text
     new_id = db.execute("SELECT id FROM products").fetchone()["id"]
 
-    assert f"Edit product {new_id}" in page
+    assert f"Edit item {new_id}" in page
     assert paragraphs(page, "notice")[0][0] == (
-        f"Added Jordan 1 Chicago, id {new_id}.")
+        f"Added Jordan 1 Chicago, ID {new_id}.")
     # A word typed into the address on another item says nothing.
     assert paragraphs(client.get(f"/products/{new_id}/edit?added=no").text,
                       "notice") == []
@@ -995,7 +995,7 @@ def test_an_empty_form_is_refused_with_422_and_nothing_stored(client, db):
 
     assert response.status_code == 422
     assert products_stored(db) == 0
-    assert "The product was not added." in response.text
+    assert "The item was not added." in response.text
 
 
 def test_a_refused_form_keeps_everything_typed(client, db):
@@ -1254,7 +1254,7 @@ def test_editing_a_product_that_does_not_exist_is_a_404_page(client, db):
         response = getattr(client, method)("/products/99/edit")
 
         assert response.status_code == 404
-        assert "No product 99" in response.text
+        assert "No item 99" in response.text
 
 
 def test_an_id_that_is_not_a_number_does_not_match_the_route(client):
@@ -1328,7 +1328,7 @@ def test_the_sale_form_shows_the_cut_the_api_serves(client, db):
     page, _ = sale_form_of(client)
     served = client.get("/products").json()[0]
 
-    assert figures(page)["Partner cut per unit"] == psells.format_cents(
+    assert figures(page)["Partner share per unit"] == psells.format_cents(
         served["partner_share_cents"])
     assert figures(page)["Available"] == str(served["quantity_available"])
 
@@ -1449,7 +1449,7 @@ def test_selling_a_product_that_does_not_exist_is_a_404(client, db):
         response = getattr(client, method)("/products/99/sell")
 
         assert response.status_code == 404
-        assert "No product 99" in response.text
+        assert "No item 99" in response.text
 
     assert client.get("/products/abc/sell").status_code == 404
 
@@ -1791,7 +1791,7 @@ def test_a_product_with_history_gets_the_reason_and_no_button(client, db):
     page, form = delete_form_of(client)
 
     assert form is None
-    assert ("This product has 1 sale and 1 return recorded against it."
+    assert ("This item has 1 sale and 1 return recorded against it."
             in page)
 
 
@@ -1804,7 +1804,7 @@ def test_posting_a_delete_for_a_product_with_history_is_a_409(client, db):
     response = client.post("/products/1/delete")
 
     assert response.status_code == 409
-    assert "This product has 1 sale recorded against it." in response.text
+    assert "This item has 1 sale recorded against it." in response.text
     assert db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"] == 1
     assert db.execute("SELECT COUNT(*) AS n FROM sales").fetchone()["n"] == 1
 
@@ -2203,7 +2203,7 @@ def test_an_item_with_an_unknown_payout_offers_no_sale_form(client, db):
     page = client.get("/products/1/sell")
 
     assert page.status_code == 200
-    assert ("has no retail price yet, so the partner payout is unknown"
+    assert ("has no retail price yet, so the partner share is unknown"
             in " ".join(page.text.split()))
     assert [form for form in forms(page.text) if form["method"] == "post"] == []
 
@@ -2220,9 +2220,9 @@ def test_the_edit_page_shows_the_payout_and_the_profit(client, db,
     page = client.get("/products/1/edit").text
 
     shown = figures(page)
-    assert shown["Partner payout per unit"] == "$40.00"
-    assert shown["Profit at the listed price"] == "$20.00"
-    assert shown["Partner payout per unit"] == psells.format_cents(
+    assert shown["Partner share per unit"] == "$40.00"
+    assert shown["Profit at this price"] == "$20.00"
+    assert shown["Partner share per unit"] == psells.format_cents(
         psells.listing_figures(psells.all_products(db)[0])["payout"])
     assert "Not worth listing" not in page
     (row,) = table_rows(client.get("/").text)
@@ -2236,7 +2236,7 @@ def test_an_item_under_the_minimum_is_flagged_on_both_pages(client, db,
 
     page = client.get("/products/1/edit").text
 
-    assert figures(page)["Profit at the listed price"] == "$14.99"
+    assert figures(page)["Profit at this price"] == "$14.99"
     assert "Not worth listing." in page
     (row,) = table_rows(client.get("/").text)
     assert row[NAME] == "Product 1 Not worth listing"
@@ -2247,8 +2247,8 @@ def test_an_unresearched_item_shows_unknown_figures_and_no_flag(client, db):
 
     page = client.get("/products/1/edit").text
 
-    assert figures(page) == {"Partner payout per unit": "Unknown",
-                             "Profit at the listed price": "Unknown"}
+    assert figures(page) == {"Partner share per unit": "Unknown",
+                             "Profit at this price": "Unknown"}
     assert "Not worth listing" not in page
 
 
@@ -2272,8 +2272,8 @@ def test_each_working_stage_lists_its_items_with_what_they_still_need(client,
                 for row in table_rows(client.get(f"/items?stage={stage}").text)]
 
     assert listed("in-progress") == [
-        ["2", "Product 2", "In progress", "condition retail price listed price"],
-        ["1", "Product 1", "In progress", "condition retail price listed price"]]
+        ["2", "Product 2", "In progress", "condition retail price price"],
+        ["1", "Product 1", "In progress", "condition retail price price"]]
     assert listed("needs-photos") == [["No items match."]]
     # Listed from before: nothing asked of it.
     assert listed("listed") == [["3", "Product 3", "Listed", ""]]
@@ -2647,7 +2647,7 @@ def test_generate_says_what_is_still_missing(client, db):
 
     assert response.status_code == 200
     assert paragraphs(response.text, "form-error")[0][0] == (
-        "Still needs condition, retail price, listed price "
+        "Still needs condition, retail price, price "
         "before a listing can be made.")
     assert generated_boxes(response.text) == {}
     assert products_stored(db) == 0
@@ -2687,7 +2687,7 @@ def test_the_saving_button_comes_first(client, db):
     form = page[page.index('<form class="product-form"'):]
     buttons = re.findall(r'<button type="submit"[^>]*>([^<]*)</button>', form)
 
-    assert buttons[:2] == ["Add product", "Generate listing"]
+    assert buttons[:2] == ["Add item", "Generate listing"]
 
 
 # The menu --------------------------------------------------------------------------
@@ -2725,7 +2725,7 @@ def test_a_menus_heading_is_marked_on_its_own_pages(client, db, path, heading):
 def test_add_product_is_a_button_and_settings_a_labelled_gear(client, db):
     page = client.get("/analytics").text
 
-    assert '>Add product</a>' in page and 'class="button"' in page
+    assert '>Add item</a>' in page and 'class="button"' in page
     assert ('class="gear" title="Settings" aria-label="Settings">\u2699</a>'
             in page)
 

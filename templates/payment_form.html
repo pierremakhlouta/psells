@@ -6,9 +6,13 @@
 
 {% block content %}
 <h1>Record a payment to the partner</h1>
-<p class="lead">Money paid to the partner. It belongs to no product. The balance
-  owing is the partner share earned on every sale minus every payment, so a
-  payment moves only the amount paid and the balance.</p>
+<p class="lead">Money paid to the partner.</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>A payment belongs to no item. The balance owing is the partner share
+    earned on every sale minus every payment, so a payment moves only the
+    amount paid and the balance.</p>
+</details>
 
 {#- The same three figures the dashboard panel shows, from dashboard_totals. -#}
 <section class="dashboard" aria-label="Partner balance">

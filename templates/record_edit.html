@@ -12,19 +12,24 @@
 {% block content %}
 <h1>Edit {{ kind }} {{ record.id }}</h1>
 <p class="lead">For correcting a mistake. The record as it was is kept in the
-  corrections log.{% if kind == "sale" %} The product and the partner cut per
-  unit frozen when it sold stay as they are; to move a sale to another product,
-  delete it and record it again.{% elif kind == "return" %} The product stays
-  as it is; to move a return to another product, delete it and record it
-  again.{% endif %}</p>
+  corrections log.</p>
+{% if kind != "payment" %}
+<details class="how">
+  <summary>How this works</summary>
+  <p>{% if kind == "sale" %}The item and the partner share per unit frozen
+    when it sold stay as they are; to move a sale to another item, delete it
+    and record it again.{% else %}The item stays as it is; to move a return
+    to another item, delete it and record it again.{% endif %}</p>
+</details>
+{% endif %}
 
 {% if product %}
-<section class="dashboard" aria-label="Product">
+<section class="dashboard" aria-label="Item">
   <dl>
-    <div><dt>Product</dt><dd>{{ product.name }}, id {{ product.id }}</dd></div>
+    <div><dt>Item</dt><dd>{{ product.name }}, ID {{ product.id }}</dd></div>
     <div><dt>Available now</dt><dd class="num">{{ product.quantity_available }}</dd></div>
     {% if kind == "sale" %}
-    <div><dt>Partner cut per unit, frozen</dt><dd class="num">{{ record.partner_share_cents|money }}</dd></div>
+    <div><dt>Partner share per unit, frozen</dt><dd class="num">{{ record.partner_share_cents|money }}</dd></div>
     {% endif %}
   </dl>
 </section>

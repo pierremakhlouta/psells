@@ -33,6 +33,23 @@
 {% block content %}
 <h1>Items</h1>
 <p class="lead">{% if defaulted %}Items in stock. Search or filter to see the rest.{% else %}Items matching your search and filters.{% endif %}</p>
+<details class="how">
+  <summary>How this works</summary>
+  <p>With no search or filter, the list shows the items in stock. Any search
+    or filter shows every item that matches, sold and returned ones too. Type
+    an ID, such as 42 or #42, to go straight to that item. Click anywhere on a
+    row to open the item; sell and return from its page.</p>
+  <p>Price drops are listed items that have waited long enough to count as
+    not selling, or since before PSells recorded listing dates, and whose
+    price has room to come down. The break-even price is the partner share:
+    sold at it, an item makes nothing and loses nothing. The room is the
+    price less that; items with little room are left out. Reviewed takes an
+    item off the list, as a change of its price does, until it has waited as
+    long again.</p>
+  <p>On Insta not on site lists the items on Instagram that the website does
+    not show, and why: an item is on the website once it is ticked for it,
+    listed, in stock and photographed.</p>
+</details>
 
 {#- The quick views, each an address with one filter, and how many items it
     shows. -#}

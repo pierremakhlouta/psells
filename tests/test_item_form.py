@@ -162,3 +162,62 @@ def test_a_problem_alone_opens_more_details_even_with_nothing_typed():
                                  {"listed_price": "Refused."}, None) is False
     assert web.more_details_open(web.BLANK_PRODUCT,
                                  {"name": "Refused."}, None) is False
+
+
+# One short line per page, the rest under How this works -----------------------
+
+import pytest  # noqa: E402
+
+from helpers import add_payment, add_return, paragraphs  # noqa: E402
+
+
+def a_shop(db):
+    add_product(db, 1, 3, name="Leather Boots")
+    add_sale(db, 1, 1, 1)
+    add_return(db, 1, 1, 1)
+    add_payment(db, 1, 1000)
+
+
+PAGES = ["/home", "/items", "/items?view=price-drops", "/products/new",
+         "/products/1/edit", "/products/1/sell", "/products/1/return",
+         "/payments/new", "/sales-history", "/returns-history",
+         "/payments-history", "/sales-history/1/edit", "/returns-history/1/edit",
+         "/payments-history/1/edit"]
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_each_page_leads_with_one_short_line(client, db, path):
+    a_shop(db)
+
+    # The page's own line; a section such as Photos may have its own.
+    page = re.sub(r"<section.*?</section>", "", client.get(path).text, flags=re.S)
+    leads = [text for text, _ in paragraphs(page, "lead") if text]
+
+    assert len(leads) <= 1, leads
+    assert all(len(text) <= 120 for text in leads), leads
+
+
+@pytest.mark.parametrize("path", [
+    "/items", "/products/new", "/products/1/edit", "/products/1/return",
+    "/payments/new", "/sales-history", "/sales-history/1/edit"])
+def test_the_longer_explanation_is_folded_under_how_this_works(client, db, path):
+    a_shop(db)
+
+    page = client.get(path).text
+
+    assert page.count('<details class="how">') == 1
+    assert "<summary>How this works</summary>" in page
+
+
+@pytest.mark.parametrize("path", PAGES + ["/products/99/edit"])
+def test_the_pages_say_item_partner_share_and_price(client, db, path):
+    """One vocabulary: the database's names stay, the words on the page are
+    Items, Partner share and Price."""
+    a_shop(db)
+
+    page = client.get(path).text
+    shown = re.sub(r"<[^>]+>", " ", re.sub(r"<(style|head)>.*?</\1>", "", page,
+                                           flags=re.S))
+
+    for old in (r"\bproducts?\b", r"\bcut\b", r"\bpayout\b", r"listed price"):
+        assert not re.search(old, shown, re.I), (path, old)

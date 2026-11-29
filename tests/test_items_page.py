@@ -50,7 +50,7 @@ def test_each_row_shows_its_figures(client, db):
     assert rows["2"][4] == "Needs photos"
     assert rows["2"][9] == "photos"
     assert rows["1"][3] == "Not yet"
-    assert rows["1"][9] == "condition retail price listed price"
+    assert rows["1"][9] == "condition retail price price"
 
 
 def test_a_mixed_out_of_stock_item_says_how_many_of_each(client, db):

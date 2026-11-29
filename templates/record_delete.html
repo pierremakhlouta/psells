@@ -15,12 +15,12 @@
     {% if kind == "payment" %}
     <div><dt>Amount</dt><dd class="num">{{ record.amount_cents|money }}</dd></div>
     {% else %}
-    <div><dt>Product</dt><dd>{{ record.name }}, id {{ record.item_id }}</dd></div>
+    <div><dt>Item</dt><dd>{{ record.name }}, ID {{ record.item_id }}</dd></div>
     <div><dt>Quantity</dt><dd class="num">{{ record.quantity }}</dd></div>
     {% endif %}
     {% if kind == "sale" %}
     <div><dt>Sale total</dt><dd class="num">{{ record.sale_total_cents|money }}</dd></div>
-    <div><dt>Partner cut</dt><dd class="num">{{ record.partner_cut_cents|money }}</dd></div>
+    <div><dt>Partner share</dt><dd class="num">{{ record.partner_cut_cents|money }}</dd></div>
     <div><dt>Profit</dt><dd class="num">{{ record.profit_cents|money }}</dd></div>
     {% endif %}
     {% if kind != "sale" %}

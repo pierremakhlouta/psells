@@ -953,9 +953,9 @@ def missing_information(product):
     if product["retail_price_cents"] is None and not product["retail_discontinued"]:
         missing.append("retail price")
     elif partner_share_for(product) is None:
-        missing.append("partner cut")
+        missing.append("partner share")
     if product["listed_price_cents"] is None:
-        missing.append("listed price")
+        missing.append("price")
     return missing
 
 
@@ -1227,8 +1227,8 @@ def items(connection, **asked):
 def unknown_payout_problem(product):
     """Why a product whose partner payout is unknown cannot be sold."""
     return (f"{product['name']} has no retail price yet, so its partner "
-            "payout is unknown. Enter the retail price or a fixed payout "
-            "before selling it.")
+            "share is unknown. Enter the retail price or a fixed partner "
+            "share before selling it.")
 
 
 def create_sale(connection, product_id, quantity, sale_price_cents, sale_date):
@@ -1431,7 +1431,7 @@ def deletion_blocker(connection, product_id):
     if not blocking:
         return None
 
-    return f"This product has {' and '.join(blocking)} recorded against it."
+    return f"This item has {' and '.join(blocking)} recorded against it."
 
 
 def photo_blocker(connection, product_id):
@@ -1449,9 +1449,9 @@ def photo_blocker(connection, product_id):
     if not count:
         return None
 
-    return (f"This product has {count} photo" + ("" if count == 1 else "s")
+    return (f"This item has {count} photo" + ("" if count == 1 else "s")
             + ". Delete " + ("it" if count == 1 else "them")
-            + " from its Edit page first, then delete the product.")
+            + " from its page first, then delete the item.")
 
 
 def delete_product(connection, product_id):
@@ -1490,7 +1490,7 @@ def delete_product(connection, product_id):
     except psycopg.errors.IntegrityError:
         raise DeleteRefused(
             "The database refused the deletion. Something still refers to "
-            "this product, so nothing was removed."
+            "this item, so nothing was removed."
         )
 
 PARTNER_SHARE_MODES = ("default", "custom_percent", "custom_amount")
@@ -1551,13 +1551,13 @@ def product_problems(category, name, quantity_received, retail_discontinued,
         # no retail price left to take a percentage of.
         if retail_price_cents not in (None, 0):
             problems["retail_price"] = (
-                "A product discontinued at retail has no retail price."
+                "An item discontinued at retail has no retail price."
             )
 
         if partner_share_mode not in (None, "custom_amount"):
             problems["partner_share_mode"] = (
-                "A product discontinued at retail takes a fixed partner "
-                "amount per unit."
+                "An item discontinued at retail takes a fixed partner "
+                "share per unit."
             )
 
     elif retail_price_cents is not None and not (
@@ -1566,7 +1566,7 @@ def product_problems(category, name, quantity_received, retail_discontinued,
 
     if listed_price_cents is not None and not (
             _is_whole_number(listed_price_cents) and listed_price_cents >= 0):
-        problems["listed_price"] = "Listed price cannot be negative."
+        problems["listed_price"] = "Price cannot be negative."
 
     if (partner_share_mode is not None
             and partner_share_mode not in PARTNER_SHARE_MODES):
@@ -2050,7 +2050,7 @@ def _listed_tick_problem(connection, product_id, current, listed, proposed):
         return {}
     if current["listed"]:
         if proposed["listed_price_cents"] is None:
-            return {"listed": "A listed item needs its listed price. Untick "
+            return {"listed": "A listed item needs its price. Untick "
                               "Listed to take it down first."}
         return {}
     has_photo = connection.execute(

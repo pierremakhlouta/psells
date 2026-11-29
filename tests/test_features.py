@@ -647,7 +647,7 @@ def test_a_product_with_a_sale_is_refused_without_being_asked(db, capsys,
     printed = capsys.readouterr().out
 
     assert product_count(db) == 1
-    assert "This product has 1 sale recorded against it." in printed
+    assert "This item has 1 sale recorded against it." in printed
     assert "Deleting it would lose that history, so it is refused." in printed
 
 
@@ -660,7 +660,7 @@ def test_the_refusal_counts_more_than_one_sale(db, capsys, answers,
     answers("jordan")
     psells.delete(db)
 
-    assert "This product has 2 sales recorded against it." in capsys.readouterr().out
+    assert "This item has 2 sales recorded against it." in capsys.readouterr().out
 
 
 def test_the_refusal_names_sales_and_returns_together(db, capsys, answers,
@@ -674,7 +674,7 @@ def test_the_refusal_names_sales_and_returns_together(db, capsys, answers,
 
     printed = capsys.readouterr().out
 
-    assert "This product has 1 sale and 1 return recorded against it." in printed
+    assert "This item has 1 sale and 1 return recorded against it." in printed
 
 
 def test_an_unrecognised_confirmation_is_refused(db, capsys, answers,
