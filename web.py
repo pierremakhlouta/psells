@@ -95,95 +95,52 @@ async def parsed_form(request: Request):
         await form.close()
 
 
-@router.get("/", response_class=HTMLResponse)
-def inventory_page(request: Request, connection: Connection, q: str = "",
-                   added: str = "", sold: str = "",
-                   returned: str = "", paid: str = "", missing: str = ""):
-    """Every product with a unit available, in one table, under the dashboard.
+# The pages the Items page replaced ------------------------------------------------
+#
+# Each old address sends the browser to the Items view that shows the same
+# list, so a bookmark still works. 302, not 301: a browser keeps a 301 for
+# good, and these may change again. The search and the notices a form leaves
+# are carried along; nothing else in the old address is.
 
-    The screen that replaces the spreadsheet. The nine figures above the table
-    are dashboard_totals, the function the command line's dashboard and the
-    API's /dashboard call, handed to the template as they come back. They
-    describe every product, in stock or not. Which products are in stock is
-    decided by in_stock_products, and the rest are on out_of_stock_page.
+CARRIED = ("q", "sold", "returned", "paid", "done")
 
-    q is the search box, arriving as ?q= in the URL. A term narrows the table
-    through find_items_by_name_or_category, the command line's own search, so
-    the two cannot disagree about what matches. It searches the products in
-    stock only, the ones the table can show. The term is stripped, as the
-    command line strips what it reads. No term, or only spaces, means no search
-    and the whole inventory, which is said here rather than left to the fact
-    that an empty string is found inside every string.
 
-    added, sold and returned are the id of a product just added, sold or
-    returned, and paid the id of a payment just recorded,
-    carried here by the redirect after a form. Each is read as text and matched against
-    the ids that exist, so a typed ?added=abc or an id that does not exist
-    shows nothing rather than an error or a false message. They are looked up
-    among every product, not only those in stock, so a sale of the last unit
-    is still confirmed. An edit stays on the item's page and says so there
-    (27 November 2026), so it is not among them. When the
-    product named is not in stock, the page says so and links to where it is.
+def moved(request, **view):
+    carried = {name: request.query_params[name] for name in CARRIED
+               if request.query_params.get(name)}
+    return RedirectResponse(
+        request.url_for("items_page").include_query_params(**view, **carried),
+        status_code=302)
 
-    The dashboard is never narrowed by a search. It describes the business,
-    and totals for whichever rows happen to be showing would mean adding them
-    up here, outside psells.
 
-    The partner cut is not a column of products_view, so it is worked out here
-    for each product by listing_figures, whose payout is partner_share_for,
-    the same function the API's to_product and the command line's
-    print_product call. Its not_worth_listing flag is shown beside the name.
-    The template is handed the figures and never works them out.
-    """
-    term = q.strip()
-    everything = psells.all_products(connection)
-    in_stock = psells.in_stock_products(connection)
-    products = in_stock
+@router.get("/")
+def inventory_moved(request: Request):
+    """In stock, the old inventory."""
+    return moved(request, stock="in")
 
-    if term:
-        products = psells.find_items_by_name_or_category(in_stock, term)
 
-    def named(product_id):
-        return next((product for product in everything
-                     if str(product["id"]) == product_id), None)
+@router.get("/pipeline")
+def pipeline_moved(request: Request):
+    """The pipeline listed the items in stock waiting longest first."""
+    return moved(request, stock="in", sort="waiting")
 
-    confirmed = [named(added), named(sold), named(returned)]
-    in_stock_ids = {product["id"] for product in in_stock}
-    now_out_of_stock = next(
-        (product for product in confirmed
-         if product is not None and product["id"] not in in_stock_ids),
-        None,
-    )
 
-    payment_recorded = next(
-        (payment for payment in psells.all_payments(connection)
-         if str(payment["id"]) == paid),
-        None,
-    ) if paid else None
+@router.get("/out-of-stock")
+def out_of_stock_moved(request: Request):
+    return moved(request, stock="out")
 
-    on = psells.today(connection)
-    inventory = [
-        (product, psells.listing_figures(product), psells.waiting(product, on))
-        for product in products
-    ]
 
-    return templates.TemplateResponse(
-        request,
-        "inventory.html",
-        {
-            "totals": psells.dashboard_totals(connection),
-            "inventory": inventory,
-            "q": term,
-            "added": confirmed[0],
-            "sold": confirmed[1],
-            "returned": confirmed[2],
-            "now_out_of_stock": now_out_of_stock,
-            "paid": payment_recorded,
-            # Set by go_to_product when the ID typed was no product's: a
-            # fixed sentence, never the text typed.
-            "no_such_id": missing == "yes",
-        },
-    )
+@router.get("/price-drops")
+def price_drops_moved(request: Request):
+    return moved(request, view="price-drops")
+
+
+@router.get("/products/go")
+def go_to_product_moved(request: Request, id: str = ""):
+    """The Go to ID box, now the Items search, which goes to a bare ID."""
+    return RedirectResponse(
+        request.url_for("items_page").include_query_params(q=id.strip()),
+        status_code=302)
 
 
 @router.get("/analytics", response_class=HTMLResponse)
@@ -267,7 +224,8 @@ ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
 def items_page(request: Request, connection: Connection, q: str = "",
                stage: str = "", stock: str = "", channel: str = "",
                category: str = "", condition: str = "", view: str = "",
-               sort: str = ""):
+               sort: str = "", sold: str = "", returned: str = "",
+               paid: str = "", done: str = ""):
     """Every item, searched and filtered: the one list that replaces In
     stock, Pipeline, Out of stock and Price drops.
 
@@ -275,6 +233,13 @@ def items_page(request: Request, connection: Connection, q: str = "",
     worked out here. A search that is an item's bare ID goes straight to
     that item. The filters are a GET form, so a view is an address that can
     be bookmarked, and the page runs no script.
+
+    sold and returned are the id of an item just sold or returned, paid the
+    id of a payment just recorded, and done a fixed word after a price was
+    reviewed or an edit from the Price drops view saved: each carried by the
+    redirect after a form. Each is matched against what exists, so a typed
+    ?sold=abc, or an id that is no item's, shows nothing rather than an
+    error or a false message.
     """
     found = psells.items(connection, q=q, stage=stage, stock=stock,
                          channel=channel, category=category,
@@ -287,6 +252,15 @@ def items_page(request: Request, connection: Connection, q: str = "",
 
     filters = found["filters"]
     base = request.url_for("items_page")
+
+    def named(product_id):
+        return (find_product(connection, int(product_id))
+                if product_id.isdigit() else None)
+
+    sold_item, returned_item = named(sold), named(returned)
+    gone = next((item for item in (sold_item, returned_item)
+                 if item is not None and not item["quantity_available"] > 0),
+                None)
 
     return templates.TemplateResponse(request, "items.html", {
         **found,
@@ -306,54 +280,15 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "price_drops": filters["view"] == "price-drops",
         "website_reasons_shown": filters["channel"] == "instagram-not-website",
         "filtered": not found["defaulted"],
+        "sold": sold_item,
+        "returned": returned_item,
+        "now_out_of_stock": gone,
+        "out_of_stock_href": base.include_query_params(stock="out"),
+        "paid": next((payment for payment in psells.all_payments(connection)
+                      if str(payment["id"]) == paid), None) if paid else None,
+        "reviewed": done == "reviewed",
+        "saved": done == "saved",
     })
-
-
-# The stages whose items are still being worked on, listed item by item on the
-# pipeline page. Sold and Returned are only counted there: their items are on
-# the out-of-stock page already.
-WORKING_STAGES = ("In progress", "Needs photos", "Ready to list", "Listed")
-
-
-@router.get("/pipeline", response_class=HTMLResponse)
-def pipeline_page(request: Request, connection: Connection):
-    """How many items are at each stage, and the items still being worked on.
-
-    The stages and counts are pipeline and stage_counts; each working item
-    comes with listing_figures, for its "Not worth listing" flag, and
-    waiting, for its days at the stage and its "Not selling" flag. Nothing
-    is worked out here.
-    """
-    groups = psells.pipeline(connection)
-    on = psells.today(connection)
-
-    return templates.TemplateResponse(request, "pipeline.html", {
-        "counts": psells.stage_counts(groups),
-        "anchors": {stage: stage.lower().replace(" ", "-")
-                    for stage in WORKING_STAGES},
-        "stages": [(stage, [(product, psells.listing_figures(product),
-                             psells.waiting(product, on),
-                             ", ".join(psells.still_needs(stage, product)))
-                            for product in groups[stage]])
-                   for stage in WORKING_STAGES],
-    })
-
-
-@router.get("/products/go", response_class=HTMLResponse)
-def go_to_product(request: Request, connection: Connection, id: str = ""):
-    """The Go to ID box: the product whose ID was typed, by its page, and
-    nothing else; a partial match is not a match, unlike the name search.
-    In stock or not, since every item keeps its ID. Anything that is not an
-    existing product's ID goes back to the inventory to say so."""
-    typed = id.strip().lstrip("#")
-    if typed.isdigit() and find_product(connection, int(typed)) is not None:
-        return RedirectResponse(
-            request.url_for("edit_product_page", product_id=int(typed)),
-            status_code=303)
-
-    return RedirectResponse(
-        request.url_for("inventory_page").include_query_params(missing="yes"),
-        status_code=303)
 
 
 @router.get("/home", response_class=HTMLResponse)
@@ -368,19 +303,6 @@ def home_page(request: Request, connection: Connection):
     })
 
 
-@router.get("/price-drops", response_class=HTMLResponse)
-def price_drops_page(request: Request, connection: Connection):
-    """The listed items that have sat long enough and have room to come down,
-    each with its break-even price. Everything is price_drops'; nothing is
-    worked out here. reviewed is a fixed word in the address after Reviewed
-    was pressed, so the sentence shown is never text from the address."""
-    return templates.TemplateResponse(request, "price_drops.html", {
-        "drops": psells.price_drops(connection),
-        "reviewed": request.query_params.get("done") == "reviewed",
-        "saved": request.query_params.get("done") == "saved",
-    })
-
-
 @router.post("/products/{product_id:int}/price-reviewed",
              response_class=HTMLResponse)
 def price_reviewed_submit(request: Request, connection: Connection,
@@ -391,40 +313,9 @@ def price_reviewed_submit(request: Request, connection: Connection,
         return not_found(request, product_id)
 
     return RedirectResponse(
-        request.url_for("price_drops_page").include_query_params(done="reviewed"),
+        request.url_for("items_page").include_query_params(
+            view="price-drops", done="reviewed"),
         status_code=303,
-    )
-
-
-@router.get("/out-of-stock", response_class=HTMLResponse)
-def out_of_stock_page(request: Request, connection: Connection, q: str = ""):
-    """Every product with no unit available, and why.
-
-    The other half of the inventory: out_of_stock_products and
-    in_stock_products between them list every product exactly once. The reason
-    beside each, "Sold out", "Returned" or a mix such as "2 sold, 1 returned
-    of 3", is out_of_stock_reason's, worked out in psells and only shown here.
-
-    q searches these products alone, with the inventory's search function and
-    the same stripping. Rows offer Edit only. Delete stays one step further
-    away, on the edit page, as it is from the inventory.
-    """
-    term = q.strip()
-    products = psells.out_of_stock_products(connection)
-
-    if term:
-        products = psells.find_items_by_name_or_category(products, term)
-
-    rows = [
-        (product, psells.partner_share_for(product),
-         psells.out_of_stock_reason(product))
-        for product in products
-    ]
-
-    return templates.TemplateResponse(
-        request,
-        "out_of_stock.html",
-        {"rows": rows, "q": term},
     )
 
 
@@ -514,7 +405,7 @@ BLANK_PRODUCT = ProductForm(partner_share_mode="default").model_dump()
 # The pages an edit can return to instead of the inventory, by a fixed word in
 # the address (?back=price-drops), so the address can only choose among
 # these and never name a page of its own.
-RETURN_PAGES = {"price-drops": "price_drops_page"}
+RETURN_PAGES = {"price-drops": {"view": "price-drops"}}
 
 
 def came_from(request):
@@ -753,8 +644,8 @@ def edit_product_submit(request: Request, connection: Connection,
     back = came_from(request)
     if back:
         return RedirectResponse(
-            request.url_for(RETURN_PAGES[back]).include_query_params(
-                done="saved"),
+            request.url_for("items_page").include_query_params(
+                **RETURN_PAGES[back], done="saved"),
             status_code=303)
 
     saved = request.url_for("edit_product_page", product_id=product_id)
@@ -842,7 +733,7 @@ def sell_product_submit(request: Request, connection: Connection,
                          {"quantity": str(refused)}, status_code=409)
 
     return RedirectResponse(
-        request.url_for("inventory_page").include_query_params(
+        request.url_for("items_page").include_query_params(
             sold=product_id),
         status_code=303,
     )
@@ -910,7 +801,7 @@ def return_product_submit(request: Request, connection: Connection,
                            {"quantity": str(refused)}, status_code=409)
 
     return RedirectResponse(
-        request.url_for("inventory_page").include_query_params(
+        request.url_for("items_page").include_query_params(
             returned=product_id),
         status_code=303,
     )
@@ -965,7 +856,7 @@ def add_payment_submit(request: Request, connection: Connection,
                             status_code=422)
 
     return RedirectResponse(
-        request.url_for("inventory_page").include_query_params(
+        request.url_for("items_page").include_query_params(
             paid=payment_id),
         status_code=303,
     )
@@ -1107,7 +998,7 @@ def delete_product_submit(request: Request, connection: Connection,
             None if photo_blocker else str(refused), photo_blocker,
             status_code=409)
 
-    return RedirectResponse(request.url_for("inventory_page"),
+    return RedirectResponse(request.url_for("items_page"),
                             status_code=303)
 
 

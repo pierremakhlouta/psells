@@ -138,7 +138,7 @@
     <button type="submit">{% if product %}Save changes{% else %}Add product{% endif %}</button>
     <button type="submit" name="generate" value="yes">Generate listing</button>
     {#- back is a fixed word for the page the edit was opened from. -#}
-    <a href="{{ url_for('price_drops_page') if back == 'price-drops' else url_for('inventory_page') }}">Cancel</a>
+    <a href="{{ url_for('items_page').include_query_params(view='price-drops') if back == 'price-drops' else url_for('items_page') }}">Cancel</a>
   </div>
 
   {% if preview %}

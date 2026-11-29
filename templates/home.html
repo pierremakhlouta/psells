@@ -6,6 +6,12 @@
     linking to the page that lists it. This file computes nothing. -#}
 {% block content %}
 <h1>Home</h1>
+
+{#- The Items page's search: a name, a category, or an ID to go straight to. -#}
+<form class="search" action="{{ url_for('items_page') }}" method="get" role="search">
+  <input type="search" name="q" placeholder="Name, category or ID" aria-label="Search items by name, category or ID">
+  <button type="submit">Search</button>
+</form>
 {#- website is psells.website_sync_status: the sentence comes whole. -#}
 {% if website %}
 <p class="{{ 'form-error' if website.problem else 'lead' }}" role="status">{{ website.text }}</p>
@@ -13,13 +19,13 @@
 
 <section class="dashboard" aria-label="To do">
   <dl>
-    <div><dt><a href="{{ url_for('pipeline_page') }}#in-progress">In progress</a></dt><dd class="num">{{ summary.to_do["In progress"] }}</dd></div>
-    <div><dt><a href="{{ url_for('pipeline_page') }}#needs-photos">Needs photos</a></dt><dd class="num">{{ summary.to_do["Needs photos"] }}</dd></div>
-    <div><dt><a href="{{ url_for('pipeline_page') }}#ready-to-list">Ready to list</a></dt><dd class="num">{{ summary.to_do["Ready to list"] }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(stage='in-progress') }}">In progress</a></dt><dd class="num">{{ summary.to_do["In progress"] }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(stage='needs-photos') }}">Needs photos</a></dt><dd class="num">{{ summary.to_do["Needs photos"] }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(stage='ready') }}">Ready to list</a></dt><dd class="num">{{ summary.to_do["Ready to list"] }}</dd></div>
   </dl>
   <dl>
-    <div><dt><a href="{{ url_for('pipeline_page') }}#listed">Not selling</a></dt><dd class="num">{{ summary.not_selling }}</dd></div>
-    <div><dt><a href="{{ url_for('price_drops_page') }}">Room for a price drop</a></dt><dd class="num">{{ summary.price_drops }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(stage='listed', sort='waiting') }}">Not selling</a></dt><dd class="num">{{ summary.not_selling }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(view='price-drops') }}">Room for a price drop</a></dt><dd class="num">{{ summary.price_drops }}</dd></div>
     <div><dt><a href="{{ url_for('payments_history_page') }}">Balance owing</a></dt><dd class="num">{{ summary.balance_owing_cents|money }}</dd></div>
   </dl>
 </section>

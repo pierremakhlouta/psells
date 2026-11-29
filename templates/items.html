@@ -36,6 +36,28 @@
 
 {#- The quick views, each an address with one filter, and how many items it
     shows. -#}
+{% if sold %}
+<p class="notice" role="status">Recorded a sale of {{ sold.name }}, ID {{ sold.id }}.</p>
+{% endif %}
+{% if returned %}
+<p class="notice" role="status">Recorded a return of {{ returned.name }}, ID {{ returned.id }}.</p>
+{% endif %}
+{% if now_out_of_stock %}
+<p class="notice" role="status">{{ now_out_of_stock.name }} has none left, so it is under <a href="{{ out_of_stock_href }}">Out of stock</a>.</p>
+{% endif %}
+{% if paid %}
+<p class="notice" role="status">Recorded a payment of {{ paid.amount_cents|money }} dated {{ paid.date }}.</p>
+{% endif %}
+{% if reviewed %}
+<p class="notice" role="status">Marked reviewed: off the list until it has
+  gone as long again without selling.</p>
+{% endif %}
+{% if saved %}
+<p class="notice" role="status">Saved. A new price counts as reviewing the
+  item, so it is off the list until it has gone as long again without
+  selling.</p>
+{% endif %}
+
 <ul class="chips" aria-label="Quick views">
   {% for chip in chips %}
   <li><a href="{{ chip.href }}"{% if chip.current %} aria-current="page"{% endif %}>{{ chip.label }} <span class="count">{{ chip.count }}</span></a></li>
@@ -92,7 +114,7 @@
     {% set product = row.product %}
     <tr>
       <td class="num">{{ product.id }}</td>
-      <td><a href="{{ url_for('edit_product_page', product_id=product.id) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
+      <td><a href="{{ url_for('edit_product_page', product_id=product.id) }}{{ '?back=price-drops' if price_drops else '' }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not yet" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
@@ -118,7 +140,7 @@
     {% else %}
     <tr>
       <td colspan="{{ 11 if price_drops else 10 }}" class="empty">
-        {%- if defaulted %}No items in stock.{% else %}No items match.{% endif -%}
+        {%- if price_drops and not filters.q %}Nothing has sat long enough with room to come down.{% elif defaulted %}No items in stock.{% else %}No items match.{% endif -%}
       </td>
     </tr>
     {% endfor %}

@@ -145,8 +145,9 @@ def test_the_chips_count_and_link_each_quick_view(client, db):
 
 def test_the_chip_being_shown_is_marked(client, db):
     page = client.get("/items?stage=listed").text
+    chips = re.search(r'<ul class="chips".*?</ul>', page, re.S).group(0)
 
-    assert re.findall(r'<a href="[^"]*" aria-current="page">([^<]*)<', page) == [
+    assert re.findall(r'<a href="[^"]*" aria-current="page">([^<]*)<', chips) == [
         "Listed "]
 
 

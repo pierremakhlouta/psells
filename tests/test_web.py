@@ -27,35 +27,38 @@ from helpers import (add_payment, add_product, add_return, add_sale,
                      table_rows)
 
 
-# Column positions in the inventory table, so a test says which figure it
-# means rather than which number it is.
-ID, NAME, CATEGORY, CONDITION, AVAILABLE, LISTED, PARTNER_CUT, RETAIL, ACTIONS = (
-    range(9))
+# Column positions in the Items table, so a test says which figure it means
+# rather than which number it is. The page itself is tested in
+# test_items_page.py; these are the inventory's, search's and out-of-stock
+# page's tests, kept for the Items page that replaced them.
+(ID, NAME, CATEGORY, CONDITION, STAGE, AVAILABLE, PRICE, PARTNER_SHARE,
+ WAITING, STILL_NEEDS) = range(10)
 
 
-# The inventory page ----------------------------------------------------------
+# The items in stock, the list with nothing asked ---------------------------------
 
-def test_the_inventory_page_is_html(client):
-    response = client.get("/")
+def test_the_items_page_is_html(client):
+    response = client.get("/items")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
 
 
-def test_an_empty_inventory_says_so(client):
+def test_with_nothing_in_stock_the_page_says_so(client):
     """The {% else %} branch of the loop, which runs only when nothing did."""
-    assert table_rows(client.get("/").text) == [["No products in stock."]]
+    assert table_rows(client.get("/items").text) == [["No items in stock."]]
 
 
-def test_a_product_is_one_row_with_every_column(client, db):
+def test_an_item_is_one_row_with_every_column(client, db):
     """40 percent of a 100.00 retail price, from the partner_rate fixture."""
-    add_product(db, 1, quantity_received=10, name="Jordan 1 Chicago")
+    add_product(db, 1, quantity_received=10, name="Jordan 1 Chicago",
+                listed_on=psells.today(db))
 
-    rows = table_rows(client.get("/").text)
+    rows = table_rows(client.get("/items").text)
 
     assert rows == [[
-        "1", "Jordan 1 Chicago", "Shoes", "Brand new",
-        "10", "$90.00", "$40.00", "$100.00", "Sell Return Edit",
+        "1", "Jordan 1 Chicago", "Shoes", "Brand new", "Listed",
+        "10", "$90.00", "$40.00", "0 days", "",
     ]]
 
 
@@ -64,49 +67,39 @@ def test_available_counts_down_from_sales_and_returns(client, db):
     add_sale(db, 1, item_id=1, quantity=3)
     add_return(db, 1, item_id=1, quantity=1)
 
-    row = table_rows(client.get("/").text)[0]
+    row = table_rows(client.get("/items").text)[0]
 
     assert row[AVAILABLE] == "6"
 
 
-def test_a_sold_out_product_leaves_the_inventory_for_the_out_of_stock_page(
-        client, db):
+def test_a_sold_out_item_leaves_the_default_list_for_out_of_stock(client, db):
     add_product(db, 1, quantity_received=2)
     add_sale(db, 1, item_id=1, quantity=2)
 
-    assert table_rows(client.get("/").text) == [["No products in stock."]]
-    assert [row[ID] for row in table_rows(client.get("/out-of-stock").text)] == [
-        "1"]
+    assert table_rows(client.get("/items").text) == [["No items in stock."]]
+    assert [row[ID] for row in
+            table_rows(client.get("/items?stock=out").text)] == ["1"]
 
 
-def test_a_discontinued_product_says_so_and_shows_its_fixed_cut(client, db):
+def test_a_discontinued_item_shows_its_fixed_partner_share(client, db):
     add_product(db, 1, quantity_received=1,
                 retail_price_cents=0, retail_discontinued=1,
                 partner_share_mode="custom_amount",
                 partner_share_amount_cents=2500)
 
-    row = table_rows(client.get("/").text)[0]
+    row = table_rows(client.get("/items").text)[0]
 
-    assert row[RETAIL] == "Discontinued"
-    assert row[PARTNER_CUT] == "$25.00"
-
-
-def test_a_product_still_sold_at_retail_shows_its_retail_price(client, db):
-    add_product(db, 1, quantity_received=1, retail_price_cents=12345)
-
-    row = table_rows(client.get("/").text)[0]
-
-    assert row[RETAIL] == "$123.45"
+    assert row[PARTNER_SHARE] == "$25.00"
 
 
-def test_products_are_listed_in_id_order(client, db):
+def test_items_are_listed_newest_first(client, db):
     add_product(db, 3, quantity_received=1)
     add_product(db, 1, quantity_received=1)
     add_product(db, 2, quantity_received=1)
 
-    ids = [row[ID] for row in table_rows(client.get("/").text)]
+    ids = [row[ID] for row in table_rows(client.get("/items").text)]
 
-    assert ids == ["1", "2", "3"]
+    assert ids == ["3", "2", "1"]
 
 
 # Search ----------------------------------------------------------------------
@@ -124,22 +117,20 @@ def add_catalogue(db):
 
 
 def ids_shown(client, **params):
-    """The ids of the product rows on the page, in the order shown.
+    """The ids of the item rows on the page, in the order shown.
 
-    A product row has a cell for every column. The one-cell row that says
-    nothing matched is not a product, so a search with no match gives [].
+    An item row has a cell for every column. The one-cell row that says
+    nothing matched is not an item, so a search with no match gives [].
     """
-    rows = table_rows(client.get("/", params=params).text)
+    rows = table_rows(client.get("/items", params=params).text)
 
-    return [row[ID] for row in rows if len(row) == ACTIONS + 1]
+    return [row[ID] for row in rows if len(row) == STILL_NEEDS + 1]
 
 
 def search_box(page):
-    """The one input of the page's GET form."""
-    # The name search, not the Go to ID box beside it.
-    (form,) = [form for form in forms(page) if form["method"] == "get"
-               and not form["action"].endswith("/products/go")]
-    (box,) = form["inputs"]
+    """The page's GET form and its search box, the input named q."""
+    (form,) = [form for form in forms(page) if form["method"] == "get"]
+    (box,) = [field for field in form["inputs"] if field.get("name") == "q"]
 
     return form, box
 
@@ -147,7 +138,7 @@ def search_box(page):
 def test_a_search_narrows_the_table_by_name(client, db):
     add_catalogue(db)
 
-    assert ids_shown(client, q="chicago") == ["1", "5"]
+    assert ids_shown(client, q="chicago") == ["5", "1"]
 
 
 def test_a_search_matches_a_category(client, db):
@@ -159,30 +150,30 @@ def test_a_search_matches_a_category(client, db):
 def test_a_search_ignores_case(client, db):
     add_catalogue(db)
 
-    assert ids_shown(client, q="SHOES") == ["1", "2", "4"]
+    assert ids_shown(client, q="SHOES") == ["4", "2", "1"]
 
 
 def test_the_page_searches_with_the_command_lines_search(client, db):
-    """Same function, so the same answer, for every term tried."""
+    """Same function, so the same items, for every term tried."""
     add_catalogue(db)
     everything = psells.all_products(db)
 
     for term in ["jordan", "o", "CHICAGO", "hats", "zzz"]:
-        expected = [
-            str(product["id"])
-            for product in psells.find_items_by_name_or_category(everything,
-                                                                 term)
-        ]
+        expected = sorted(
+            (str(product["id"])
+             for product in psells.find_items_by_name_or_category(everything,
+                                                                  term)),
+            key=int, reverse=True)
 
         assert ids_shown(client, q=term) == expected, term
 
 
-def test_no_search_term_shows_everything(client, db):
+def test_no_search_term_shows_the_items_in_stock(client, db):
     add_catalogue(db)
 
-    assert ids_shown(client) == ["1", "2", "3", "4", "5"]
-    assert ids_shown(client, q="") == ["1", "2", "3", "4", "5"]
-    assert ids_shown(client, q="   ") == ["1", "2", "3", "4", "5"]
+    assert ids_shown(client) == ["5", "4", "3", "2", "1"]
+    assert ids_shown(client, q="") == ["5", "4", "3", "2", "1"]
+    assert ids_shown(client, q="   ") == ["5", "4", "3", "2", "1"]
 
 
 def test_spaces_around_a_term_are_ignored(client, db):
@@ -195,9 +186,9 @@ def test_spaces_around_a_term_are_ignored(client, db):
 def test_a_search_with_no_match_says_so(client, db):
     add_catalogue(db)
 
-    rows = table_rows(client.get("/", params={"q": "zzz"}).text)
+    rows = table_rows(client.get("/items", params={"q": "zzz"}).text)
 
-    assert rows == [['No products in stock match "zzz".']]
+    assert rows == [["No items match."]]
 
 
 def test_the_search_goes_through_the_form_the_page_serves(client, db):
@@ -208,17 +199,37 @@ def test_the_search_goes_through_the_form_the_page_serves(client, db):
     """
     add_catalogue(db)
 
-    form, box = search_box(client.get("/").text)
+    form, box = search_box(client.get("/items").text)
     response = client.get(form["action"], params={box["name"]: "chicago"})
 
     assert box["type"] == "search"
-    assert [row[ID] for row in table_rows(response.text)] == ["1", "5"]
+    assert [row[ID] for row in table_rows(response.text)] == ["5", "1"]
+
+
+def test_home_searches_through_the_same_form(client, db):
+    add_catalogue(db)
+
+    form, box = search_box(client.get("/home").text)
+    response = client.get(form["action"], params={box["name"]: "chicago"})
+
+    assert form["action"] == "http://testserver/items"
+    assert [row[ID] for row in table_rows(response.text)] == ["5", "1"]
+
+
+def test_home_goes_straight_to_an_id_typed_there(client, db):
+    add_catalogue(db)
+
+    form, box = search_box(client.get("/home").text)
+    response = client.get(form["action"], params={box["name"]: "#3"},
+                          follow_redirects=False)
+
+    assert response.headers["location"] == "http://testserver/products/3/edit"
 
 
 def test_the_term_is_put_back_in_the_box(client, db):
     add_catalogue(db)
 
-    _, box = search_box(client.get("/", params={"q": " bred "}).text)
+    _, box = search_box(client.get("/items", params={"q": " bred "}).text)
 
     assert box["value"] == "bred"
 
@@ -227,7 +238,7 @@ def test_a_quote_in_the_search_stays_inside_the_value(client, db):
     """Unescaped, the quote would close value early and add an attribute."""
     term = '" autofocus onfocus="alert(1)'
 
-    page = client.get("/", params={"q": term}).text
+    page = client.get("/items", params={"q": term}).text
     _, box = search_box(page)
 
     assert box["value"] == term
@@ -235,27 +246,17 @@ def test_a_quote_in_the_search_stays_inside_the_value(client, db):
     assert 'onfocus="alert(1)"' not in page
 
 
-def test_a_search_does_not_change_the_dashboard(client, db):
-    """The panel describes the business, not the rows that happen to show."""
+def test_the_list_page_has_no_all_time_totals(client, db):
+    """They are the Analytics page's now, and the API's /dashboard."""
     add_catalogue(db)
-    add_sale(db, 1, item_id=3, quantity=1)
 
-    everything = figures(client.get("/").text)
-    searched = figures(client.get("/", params={"q": "chicago"}).text)
-
-    assert searched == everything
+    assert figures(client.get("/items").text) == {}
 
 
-# The out-of-stock page -------------------------------------------------------
-
-# Column positions in the out-of-stock table: the inventory's, with the reason
-# after Available.
-(OUT_ID, OUT_NAME, OUT_CATEGORY, OUT_CONDITION, OUT_AVAILABLE, OUT_REASON,
- OUT_LISTED, OUT_PARTNER_CUT, OUT_RETAIL, OUT_ACTIONS) = range(10)
-
+# Out of stock ------------------------------------------------------------------
 
 def out_of_stock_rows(client, **params):
-    return table_rows(client.get("/out-of-stock", params=params).text)
+    return table_rows(client.get("/items", params={"stock": "out", **params}).text)
 
 
 def add_both_kinds(db):
@@ -275,137 +276,93 @@ def add_both_kinds(db):
     add_return(db, 2, item_id=5, quantity=1)
 
 
-def test_the_out_of_stock_page_is_html(client):
-    response = client.get("/out-of-stock")
-
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/html")
-
-
-def test_with_nothing_out_of_stock_the_page_says_so_and_has_no_table(client,
-                                                                     db):
+def test_with_nothing_out_of_stock_it_says_so(client, db):
     add_product(db, 1, quantity_received=1)
-    page = client.get("/out-of-stock").text
 
-    assert "<table" not in page
-    assert paragraphs(page, "empty") == [("No products are out of stock.", [])]
+    assert out_of_stock_rows(client) == [["No items match."]]
 
 
-def test_every_product_is_on_exactly_one_of_the_two_pages(client, db):
+def test_every_item_is_in_stock_or_out_of_it_and_never_both(client, db):
     add_both_kinds(db)
 
-    inventory = [row[ID] for row in table_rows(client.get("/").text)]
-    out = [row[OUT_ID] for row in out_of_stock_rows(client)]
+    inside = [row[ID] for row in table_rows(client.get("/items").text)]
+    out = [row[ID] for row in out_of_stock_rows(client)]
 
-    assert inventory == ["1", "2"]
-    assert out == ["3", "4", "5"]
-    assert sorted(inventory + out) == sorted(
+    assert inside == ["2", "1"]
+    assert out == ["5", "4", "3"]
+    assert sorted(inside + out) == sorted(
         str(p["id"]) for p in client.get("/products").json())
 
 
 def test_each_out_of_stock_row_gives_the_reason_psells_gives(client, db):
     add_both_kinds(db)
 
-    reasons = {row[OUT_ID]: row[OUT_REASON] for row in out_of_stock_rows(client)}
+    stages = {row[ID]: row[STAGE] for row in out_of_stock_rows(client)}
 
-    assert reasons == {"3": "Sold out", "4": "Returned",
-                       "5": "2 sold, 1 returned of 3"}
-    for product in psells.out_of_stock_products(db):
-        assert reasons[str(product["id"])] == psells.out_of_stock_reason(
-            product)
+    # Sold out and Returned are the stage's own word; a mix says how many.
+    assert stages == {"3": "Sold", "4": "Returned",
+                      "5": "Sold 2 sold, 1 returned of 3"}
+    assert psells.out_of_stock_reason(
+        psells.out_of_stock_products(db)[2]) == "2 sold, 1 returned of 3"
 
 
-def test_the_out_of_stock_page_shows_what_the_api_serves(client, db):
+def test_out_of_stock_shows_what_the_api_serves(client, db):
     add_both_kinds(db)
     add_product(db, 6, quantity_received=1, name="Odd cut",
                 retail_price_cents=10003, partner_share_mode="custom_percent",
                 partner_share_percent=12.5)
     add_sale(db, 4, item_id=6, quantity=1)
 
-    rows = out_of_stock_rows(client)
+    rows = sorted(out_of_stock_rows(client), key=lambda row: int(row[ID]))
 
-    assert rows == [
+    assert [[row[ID], row[NAME], row[CATEGORY], row[CONDITION],
+             row[AVAILABLE], row[PRICE], row[PARTNER_SHARE]]
+            for row in rows] == [
         [str(p["id"]), p["name"], p["category"], p["condition"],
-         str(p["quantity_available"]), p["reason"],
+         str(p["quantity_available"]),
          psells.format_cents(p["listed_price_cents"]),
-         psells.format_cents(p["partner_share_cents"]),
-         "Discontinued" if p["retail_discontinued"]
-         else psells.format_cents(p["retail_price_cents"]), "Edit"]
+         psells.format_cents(p["partner_share_cents"])]
         for p in client.get("/products/out-of-stock").json()
     ]
 
 
-def test_each_page_searches_only_its_own_products(client, db):
+def test_a_search_covers_every_item_unless_a_stock_is_chosen(client, db):
     add_both_kinds(db)
 
-    assert ids_shown(client, q="chicago") == ["1"]
-    assert [row[OUT_ID] for row in out_of_stock_rows(client, q="chicago")] == [
-        "3"]
-    assert [row[OUT_ID] for row in out_of_stock_rows(client, q=" HOODIES ")] == [
+    assert ids_shown(client, q="chicago") == ["3", "1"]
+    assert [row[ID] for row in out_of_stock_rows(client, q="chicago")] == ["3"]
+    assert [row[ID] for row in out_of_stock_rows(client, q=" HOODIES ")] == [
         "4"]
 
 
-def test_the_out_of_stock_page_searches_with_the_command_lines_search(client,
-                                                                      db):
+def test_out_of_stock_rows_offer_no_actions_and_the_edit_page_offers_delete(
+        client, db):
     add_both_kinds(db)
-    out = psells.out_of_stock_products(db)
+    page = client.get("/items?stock=out").text
 
-    for term in ["jordan", "o", "CHICAGO", "hats", "zzz"]:
-        expected = [str(product["id"]) for product in
-                    psells.find_items_by_name_or_category(out, term)]
-        shown = [row[OUT_ID] for row in out_of_stock_rows(client, q=term)]
-
-        assert shown == expected, term
-
-
-def test_an_out_of_stock_search_with_no_match_says_so(client, db):
-    add_both_kinds(db)
-    page = client.get("/out-of-stock", params={"q": "air max"}).text
-
-    assert "<table" not in page
-    assert paragraphs(page, "empty") == [
-        ('No out-of-stock products match "air max".', [])]
-
-
-def test_the_out_of_stock_search_goes_through_its_own_form(client, db):
-    add_both_kinds(db)
-
-    form, box = search_box(client.get("/out-of-stock").text)
-    response = client.get(form["action"], params={box["name"]: "bred"})
-
-    assert form["action"].endswith("/out-of-stock")
-    assert [row[OUT_ID] for row in table_rows(response.text)] == ["5"]
-
-
-def test_out_of_stock_rows_offer_edit_and_the_edit_page_offers_delete(client,
-                                                                      db):
-    add_both_kinds(db)
-    page = client.get("/out-of-stock").text
-
-    assert {row[OUT_ACTIONS] for row in table_rows(page)} == {"Edit"}
     assert "/delete" not in page
     assert "/products/4/delete" in client.get("/products/4/edit").text
 
 
-def test_markup_in_a_name_is_escaped_on_the_out_of_stock_page(client, db):
+def test_markup_in_a_name_is_escaped_on_the_items_page(client, db):
     name = '<script>alert("x")</script>'
     add_product(db, 1, quantity_received=1, name=name)
     add_sale(db, 1, item_id=1, quantity=1)
 
-    page = client.get("/out-of-stock").text
+    page = client.get("/items?stock=out").text
 
     assert "<script>" not in page
-    assert out_of_stock_rows(client)[0][OUT_NAME] == name
+    assert out_of_stock_rows(client)[0][NAME] == name
 
 
-def test_every_page_links_to_the_out_of_stock_page_from_the_nav(client, db):
+def test_every_page_links_to_the_items_page_from_the_nav(client, db):
     add_product(db, 1, quantity_received=1)
 
-    for path in ["/", "/out-of-stock", "/products/new", "/products/1/edit",
+    for path in ["/items", "/home", "/products/new", "/products/1/edit",
                  "/payments/new"]:
         page = client.get(path).text
-        current = ' aria-current="page"' if path == "/out-of-stock" else ""
-        assert f'href="http://testserver/out-of-stock"{current}>Out of stock</a>' in page
+        current = ' aria-current="page"' if path == "/items" else ""
+        assert f'href="http://testserver/items"{current}>Items</a>' in page, path
 
 
 def test_selling_the_last_unit_is_confirmed_with_a_link_to_out_of_stock(
@@ -417,11 +374,11 @@ def test_selling_the_last_unit_is_confirmed_with_a_link_to_out_of_stock(
     notices = paragraphs(response.text, "notice")
 
     assert notices == [
-        ("Recorded a sale of Jordan 1 Chicago, id 1.", []),
-        ("Jordan 1 Chicago has no units available, so it is listed under "
-         "Out of stock.", ["http://testserver/out-of-stock"]),
+        ("Recorded a sale of Jordan 1 Chicago, ID 1.", []),
+        ("Jordan 1 Chicago has none left, so it is under Out of stock.",
+         ["http://testserver/items?stock=out"]),
     ]
-    assert table_rows(response.text) == [["No products in stock."]]
+    assert table_rows(response.text) == [["No items in stock."]]
 
 
 def test_a_sale_that_leaves_stock_has_no_out_of_stock_notice(client, db):
@@ -431,7 +388,7 @@ def test_a_sale_that_leaves_stock_has_no_out_of_stock_notice(client, db):
                                 follow_redirects=True)
 
     assert paragraphs(response.text, "notice") == [
-        ("Recorded a sale of Jordan 1 Chicago, id 1.", [])]
+        ("Recorded a sale of Jordan 1 Chicago, ID 1.", [])]
 
 
 def test_returning_the_last_unit_is_confirmed_with_the_same_link(client, db):
@@ -440,7 +397,7 @@ def test_returning_the_last_unit_is_confirmed_with_the_same_link(client, db):
     response = submit_return_form(client, quantity="1", follow_redirects=True)
     (_, (_, links)) = paragraphs(response.text, "notice")
 
-    assert links == ["http://testserver/out-of-stock"]
+    assert links == ["http://testserver/items?stock=out"]
 
 
 def test_an_edit_of_a_sold_out_item_stays_on_its_page(client, db):
@@ -453,6 +410,35 @@ def test_an_edit_of_a_sold_out_item_stays_on_its_page(client, db):
 
     assert str(response.url) == "http://testserver/products/1/edit?saved=yes"
     assert texts == ["Saved."]
+
+
+# The old addresses ---------------------------------------------------------------
+
+@pytest.mark.parametrize("old, new", [
+    ("/", "/items?stock=in"),
+    ("/?q=bag", "/items?stock=in&q=bag"),
+    ("/pipeline", "/items?stock=in&sort=waiting"),
+    ("/out-of-stock", "/items?stock=out"),
+    ("/out-of-stock?q=bag", "/items?stock=out&q=bag"),
+    ("/price-drops", "/items?view=price-drops"),
+    ("/price-drops?done=reviewed", "/items?view=price-drops&done=reviewed"),
+    ("/products/go?id=%2342", "/items?q=%2342"),
+    # Nothing but the search and the notices is carried.
+    ("/?x=1&missing=yes", "/items?stock=in"),
+])
+def test_each_old_address_goes_to_the_matching_items_view(client, old, new):
+    response = client.get(old, follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "http://testserver" + new
+
+
+def test_an_old_go_to_id_still_opens_the_item(client, db):
+    add_product(db, 5, quantity_received=1)
+
+    response = client.get("/products/go?id=5")
+
+    assert str(response.url) == "http://testserver/products/5/edit"
 
 
 # The history pages -----------------------------------------------------------
@@ -516,9 +502,7 @@ def current_links(html):
 
 
 @pytest.mark.parametrize("path, label", [
-    ("/", "In stock"), ("/pipeline", "Pipeline"),
-    ("/price-drops", "Price drops"),
-    ("/out-of-stock", "Out of stock"),
+    ("/items", "Items"),
     ("/sales-history", "Sales history"), ("/returns-history", "Returns history"),
     ("/payments-history", "Payment history"), ("/analytics", "Analytics"),
     ("/products/new", "Add product"), ("/payments/new", "Record payment"),
@@ -1057,14 +1041,14 @@ def test_a_percentage_of_nan_is_refused(client, db):
 def test_the_confirmation_names_only_a_product_that_exists(client, db):
     add_product(db, 1, quantity_received=1, name="Jordan 1 Chicago")
 
-    for added in ["999", "abc", "", "1.0"]:
-        page = client.get("/", params={"added": added})
+    for sold in ["999", "abc", "", "1.0", "-1"]:
+        page = client.get("/items", params={"sold": sold})
 
         assert page.status_code == 200
-        assert "Added " not in page.text, added
+        assert "Recorded a sale" not in page.text, sold
 
-    assert "Added Jordan 1 Chicago, id 1." in client.get(
-        "/", params={"added": "1"}).text
+    assert "Recorded a sale of Jordan 1 Chicago, ID 1." in client.get(
+        "/items", params={"sold": "1"}).text
 
 
 def test_an_add_from_another_site_is_refused(client, db):
@@ -1108,10 +1092,9 @@ def stored(db, product_id=1):
 def test_every_row_links_to_its_edit_page(client, db):
     add_product(db, 7, quantity_received=1)
 
-    page = client.get("/").text
+    page = client.get("/items").text
 
     assert 'href="http://testserver/products/7/edit"' in page
-    assert table_rows(page)[0][ACTIONS] == "Sell Return Edit"
 
 
 def test_the_edit_form_opens_filled_with_the_product(client, db):
@@ -1308,18 +1291,14 @@ def sales_stored(db):
     return [dict(row) for row in db.execute("SELECT * FROM sales ORDER BY id")]
 
 
-def test_only_a_product_with_stock_offers_sell(client, db):
+def test_the_list_offers_no_sell_return_or_edit_links(client, db):
+    """Each row is the item's link; selling and returning are on its page."""
     add_product(db, 1, quantity_received=2)
-    add_product(db, 2, quantity_received=2)
-    add_sale(db, 1, item_id=2, quantity=2)
 
-    rows = {row[ID]: row for row in table_rows(client.get("/").text)}
-    out = {row[ID]: row for row in table_rows(client.get("/out-of-stock").text)}
+    page = client.get("/items").text
 
-    assert rows.keys() == {"1"}
-    assert rows["1"][ACTIONS] == "Sell Return Edit"
-    assert out.keys() == {"2"}
-    assert out["2"][OUT_ACTIONS] == "Edit"
+    assert "/products/1/sell" not in page
+    assert "/products/1/return" not in page
 
 
 def test_the_sale_form_offers_the_fields_the_reader_reads(client, db):
@@ -1355,7 +1334,7 @@ def test_a_sale_answers_303_and_is_stored_with_its_frozen_cut(client, db):
                                 date="2026-09-20")
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/?sold=1")
+    assert response.headers["location"] == "http://testserver/items?sold=1"
     stored = sales_stored(db)
     assert stored == [{
         "id": stored[0]["id"], "date": date(2026, 9, 20), "item_id": 1,
@@ -1363,15 +1342,15 @@ def test_a_sale_answers_303_and_is_stored_with_its_frozen_cut(client, db):
     }]
 
 
-def test_after_a_sale_the_stock_and_the_dashboard_move(client, db):
+def test_after_a_sale_the_stock_and_the_takings_move(client, db):
     add_product(db, 1, quantity_received=5, name="Jordan 1 Chicago")
 
     page = submit_sale_form(client, follow_redirects=True, quantity="2",
                             sale_price="90.00").text
 
-    assert "Recorded a sale of Jordan 1 Chicago, id 1." in page
+    assert "Recorded a sale of Jordan 1 Chicago, ID 1." in page
     assert table_rows(page)[0][AVAILABLE] == "3"
-    assert figures(page)["Total revenue"] == "$180.00"
+    assert client.get("/dashboard").json()["total_revenue_cents"] == 18000
 
 
 def test_the_form_records_what_the_api_would(client, db):
@@ -1521,11 +1500,11 @@ def test_a_return_answers_303_and_is_stored(client, db):
                                   notes="damaged box")
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/?returned=1")
+    assert response.headers["location"] == "http://testserver/items?returned=1"
     stored = returns_stored(db)
     assert stored == [{"id": stored[0]["id"], "date": date(2026, 9, 3),
                        "item_id": 1, "quantity": 2, "notes": "damaged box"}]
-    assert "Recorded a return of Jordan 1 Chicago, id 1." in client.get(
+    assert "Recorded a return of Jordan 1 Chicago, ID 1." in client.get(
         response.headers["location"]).text
 
 
@@ -1533,18 +1512,18 @@ def test_a_return_moves_stock_and_no_money(client, db):
     add_product(db, 1, quantity_received=5)
     add_sale(db, 1, item_id=1, quantity=1, sale_price_cents=9000,
              partner_share_cents=3500)
-    before = figures(client.get("/").text)
+    before = client.get("/dashboard").json()
 
     page = submit_return_form(client, follow_redirects=True, quantity="2").text
-    after = figures(page)
+    after = client.get("/dashboard").json()
 
     assert table_rows(page)[0][AVAILABLE] == "2"
-    assert after["Total returned"] == "2"
-    assert after["Total available"] == "2"
-    for label in ("Total revenue", "Total profit", "Total partner share earned",
-                  "Total paid", "Balance owing", "Total received",
-                  "Total sold"):
-        assert after[label] == before[label], label
+    assert after["total_returned"] == 2
+    assert after["total_available"] == 2
+    for key in ("total_revenue_cents", "total_profit_cents",
+                "total_partner_share_cents", "total_paid_cents",
+                "balance_owing_cents", "total_received", "total_sold"):
+        assert after[key] == before[key], key
 
 
 @pytest.mark.parametrize("typed, field_name", [
@@ -1626,10 +1605,10 @@ def payments_stored(db):
     return [dict(row) for row in db.execute("SELECT * FROM payments ORDER BY id")]
 
 
-def test_the_payment_page_is_linked_from_the_nav_and_the_panel(client):
-    page = client.get("/").text
+def test_the_payment_page_is_linked_from_the_nav(client):
+    page = client.get("/items").text
 
-    assert page.count('href="http://testserver/payments/new"') == 2
+    assert page.count('href="http://testserver/payments/new"') == 1
 
 
 def test_the_payment_form_offers_the_fields_the_reader_reads(client):
@@ -1667,7 +1646,8 @@ def test_a_payment_answers_303_and_is_stored(client, db):
     payment_id = stored[0]["id"]
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith(f"/?paid={payment_id}")
+    assert response.headers["location"] == (
+        f"http://testserver/items?paid={payment_id}")
     assert stored == [{"id": payment_id, "date": date(2026, 9, 14),
                        "amount_cents": 15000, "notes": "e-transfer"}]
     assert "Recorded a payment of $150.00 dated 2026-09-14." in client.get(
@@ -1678,15 +1658,15 @@ def test_a_payment_moves_only_paid_and_the_balance_on_the_page(client, db):
     add_product(db, 1, quantity_received=5)
     add_sale(db, 1, item_id=1, quantity=2, sale_price_cents=9000,
              partner_share_cents=3500)
-    before = figures(client.get("/").text)
+    before = figures(client.get("/home").text)
 
-    after = figures(submit_payment_form(client, follow_redirects=True,
-                                        amount="50.00").text)
+    submit_payment_form(client, amount="50.00")
+    after = figures(client.get("/home").text)
 
-    assert after["Total paid"] == "$50.00"
+    assert client.get("/dashboard").json()["total_paid_cents"] == 5000
     assert after["Balance owing"] == "$20.00"
     for label in before:
-        if label not in ("Total paid", "Balance owing"):
+        if label != "Balance owing":
             assert after[label] == before[label], label
 
 
@@ -1695,10 +1675,9 @@ def test_an_overpayment_shows_a_negative_balance(client, db):
     add_sale(db, 1, item_id=1, quantity=1, sale_price_cents=2000,
              partner_share_cents=500)
 
-    page = submit_payment_form(client, follow_redirects=True,
-                               amount="8.00").text
+    submit_payment_form(client, amount="8.00")
 
-    assert figures(page)["Balance owing"] == "-$3.00"
+    assert figures(client.get("/home").text)["Balance owing"] == "-$3.00"
 
 
 def test_the_form_records_what_the_command_lines_function_would(client, db):
@@ -1793,8 +1772,9 @@ def test_deleting_answers_303_and_the_product_is_gone(client, db):
                            follow_redirects=False)
 
     assert response.status_code == 303
-    assert response.headers["location"] == "http://testserver/"
-    assert [row[NAME] for row in table_rows(client.get("/").text)] == ["Keeper"]
+    assert response.headers["location"] == "http://testserver/items"
+    assert [row[NAME] for row in table_rows(client.get("/items").text)] == [
+        "Keeper"]
 
 
 def test_a_product_with_history_gets_the_reason_and_no_button(client, db):
@@ -1850,60 +1830,10 @@ def test_a_delete_link_alone_deletes_nothing(client, db):
     assert db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"] == 1
 
 
-# The dashboard panel ---------------------------------------------------------
-
-# The labels the command line prints, paired with the key /dashboard serves
-# each figure under. Money is in cents in the API and formatted on the page.
-DASHBOARD = {
-    "Total received": "total_received",
-    "Total sold": "total_sold",
-    "Total available": "total_available",
-    "Total returned": "total_returned",
-    "Total revenue": "total_revenue_cents",
-    "Total profit": "total_profit_cents",
-    "Total partner share earned": "total_partner_share_cents",
-    "Total paid": "total_paid_cents",
-    "Balance owing": "balance_owing_cents",
-}
-
-
-def test_the_dashboard_is_all_zeros_on_an_empty_database(client):
-    shown = figures(client.get("/").text)
-
-    assert shown == {
-        "Total received": "0",
-        "Total sold": "0",
-        "Total available": "0",
-        "Total returned": "0",
-        "Total revenue": "$0.00",
-        "Total profit": "$0.00",
-        "Total partner share earned": "$0.00",
-        "Total paid": "$0.00",
-        "Balance owing": "$0.00",
-    }
-
-
-def test_the_dashboard_figures(client, db):
-    """Ten received, four sold at 90.00 with a 35.00 cut, one returned, 50.00
-    paid. Revenue 360.00, partner share 140.00, profit 220.00, owing 90.00."""
-    add_product(db, 1, quantity_received=10)
-    add_sale(db, 1, item_id=1, quantity=4,
-             sale_price_cents=9000, partner_share_cents=3500)
-    add_return(db, 1, item_id=1, quantity=1)
-    add_payment(db, 1, amount_cents=5000)
-
-    shown = figures(client.get("/").text)
-
-    assert shown["Total received"] == "10"
-    assert shown["Total sold"] == "4"
-    assert shown["Total available"] == "5"
-    assert shown["Total returned"] == "1"
-    assert shown["Total revenue"] == "$360.00"
-    assert shown["Total partner share earned"] == "$140.00"
-    assert shown["Total profit"] == "$220.00"
-    assert shown["Total paid"] == "$50.00"
-    assert shown["Balance owing"] == "$90.00"
-
+# The balance owing ------------------------------------------------------------
+#
+# The all-time totals left the list page for Analytics; the API's /dashboard
+# still serves them, tested in test_api.py. Home keeps the balance owing.
 
 def test_an_overpaid_partner_shows_a_negative_balance(client, db):
     """The case the sign fix was for, now where a person will see it."""
@@ -1912,32 +1842,8 @@ def test_an_overpaid_partner_shows_a_negative_balance(client, db):
              sale_price_cents=2000, partner_share_cents=500)
     add_payment(db, 1, amount_cents=800)
 
-    assert figures(client.get("/").text)["Balance owing"] == "-$3.00"
-
-
-def test_the_dashboard_shows_the_figures_the_api_serves(client, db):
-    """All nine, against /dashboard, on a database with something in it."""
-    add_product(db, 1, quantity_received=10)
-    add_product(db, 2, quantity_received=3,
-                partner_share_mode="custom_amount",
-                partner_share_amount_cents=1234)
-    add_sale(db, 1, item_id=1, quantity=4,
-             sale_price_cents=9001, partner_share_cents=3600)
-    add_sale(db, 2, item_id=2, quantity=2,
-             sale_price_cents=5000, partner_share_cents=1234)
-    add_return(db, 1, item_id=1, quantity=1)
-    add_payment(db, 1, amount_cents=20000)
-
-    served = client.get("/dashboard").json()
-    shown = figures(client.get("/").text)
-
-    assert shown.keys() == DASHBOARD.keys()
-
-    for label, key in DASHBOARD.items():
-        if key.endswith("_cents"):
-            assert shown[label] == psells.format_cents(served[key]), label
-        else:
-            assert shown[label] == str(served[key]), label
+    assert figures(client.get("/home").text)["Balance owing"] == "-$3.00"
+    assert client.get("/dashboard").json()["balance_owing_cents"] == -300
 
 
 # The page and the API agree --------------------------------------------------
@@ -1968,7 +1874,7 @@ def test_the_page_shows_the_figures_the_api_serves(client, db):
     add_return(db, 1, item_id=3, quantity=1)
 
     served = {p["id"]: p for p in client.get("/products/in-stock").json()}
-    shown = {int(row[ID]): row for row in table_rows(client.get("/").text)}
+    shown = {int(row[ID]): row for row in table_rows(client.get("/items").text)}
 
     assert shown.keys() == served.keys() == {1, 2, 3, 4}
 
@@ -1977,12 +1883,10 @@ def test_the_page_shows_the_figures_the_api_serves(client, db):
 
         assert row[NAME] == product["name"]
         assert row[AVAILABLE] == str(product["quantity_available"])
-        assert row[LISTED] == psells.format_cents(product["listed_price_cents"])
-        assert row[PARTNER_CUT] == psells.format_cents(
+        assert row[PRICE] == psells.format_cents(product["listed_price_cents"])
+        assert row[PARTNER_SHARE] == psells.format_cents(
             product["partner_share_cents"]
         )
-        assert row[RETAIL] == ("Discontinued" if product["retail_discontinued"]
-                               else psells.format_cents(product["retail_price_cents"]))
 
 
 # Text from the database stays text -------------------------------------------
@@ -2069,14 +1973,12 @@ def test_there_are_templates_to_check():
     names = [name for name, _ in every_template()]
 
     assert "base.html" in names
-    assert "inventory.html" in names
     assert "items.html" in names
     assert "product_form.html" in names
     assert "sale_form.html" in names
     assert "return_form.html" in names
     assert "payment_form.html" in names
     assert "delete_confirm.html" in names
-    assert "out_of_stock.html" in names
     assert "sales_history.html" in names
     assert "returns_history.html" in names
     assert "payments_history.html" in names
@@ -2086,8 +1988,6 @@ def test_there_are_templates_to_check():
     assert "macros.html" in names
     assert "analytics.html" in names
     assert "settings.html" in names
-    assert "pipeline.html" in names
-    assert "price_drops.html" in names
     assert "home.html" in names
 
 
@@ -2279,17 +2179,16 @@ def test_an_item_is_added_with_only_category_name_and_quantity(client, db):
 def test_an_unresearched_item_reads_not_yet_on_every_page(client, db):
     add_product(db, 1, quantity_received=2, **LIGHT)
 
-    (row,) = table_rows(client.get("/").text)
+    (row,) = table_rows(client.get("/items").text)
     assert row[CONDITION] == "Not yet"
-    assert row[LISTED] == "Not yet"
-    assert row[PARTNER_CUT] == "Unknown"
-    assert row[RETAIL] == "Not yet"
+    assert row[PRICE] == "Not yet"
+    assert row[PARTNER_SHARE] == "Unknown"
 
     add_product(db, 2, quantity_received=1, **LIGHT)
     add_return(db, 1, item_id=2, quantity=1)
-    page = client.get("/out-of-stock")
-    assert page.status_code == 200
-    assert "Not yet" in page.text and "Unknown" in page.text
+    (row,) = table_rows(client.get("/items?stock=out").text)
+    assert row[CONDITION] == "Not yet"
+    assert row[PARTNER_SHARE] == "Unknown"
 
 
 def test_an_item_with_an_unknown_payout_offers_no_sale_form(client, db):
@@ -2351,63 +2250,42 @@ def test_the_add_form_shows_no_figures(client):
     assert figures(client.get("/products/new").text) == {}
 
 
-# The pipeline page ------------------------------------------------------------
+# The stages, the pipeline's lists ------------------------------------------------
 
-def test_the_pipeline_page_counts_every_stage_as_pipeline_does(client, db):
-    add_product(db, 1, quantity_received=1, **LIGHT)
-    add_product(db, 2, quantity_received=1, **LIGHT)
-    add_product(db, 3, quantity_received=2)
-    add_product(db, 4, quantity_received=1)
-    add_sale(db, 1, 4, 1)
-
-    page = client.get("/pipeline")
-
-    assert page.status_code == 200
-    assert figures(page.text) == {
-        stage: str(count) for stage, count
-        in psells.stage_counts(psells.pipeline(db)).items()}
-    assert figures(page.text) == {"In progress": "2", "Needs photos": "0",
-                                  "Ready to list": "0", "Listed": "1",
-                                  "Sold": "1", "Returned": "0"}
-
-
-def test_the_pipeline_page_lists_the_working_stages_item_by_item(client, db):
+def test_each_working_stage_lists_its_items_with_what_they_still_need(client,
+                                                                      db):
     add_product(db, 2, quantity_received=1, **LIGHT)
     add_product(db, 1, quantity_received=1, **LIGHT)
     add_product(db, 3, quantity_received=2)
     add_product(db, 4, quantity_received=1)
     add_sale(db, 1, 4, 1)
 
-    page = client.get("/pipeline").text
+    def listed(stage):
+        return [[row[ID], row[NAME], row[STAGE], row[STILL_NEEDS]]
+                if len(row) > 1 else row
+                for row in table_rows(client.get(f"/items?stage={stage}").text)]
 
-    assert re.findall(r'<h2 id="[^"]*">([^<]*)</h2>', page) == [
-        "In progress", "Needs photos", "Ready to list", "Listed"]
-    assert [row[:4] + row[5:6] for row in table_rows(page)] == [
-        ["1", "Product 1", "Shoes", "1",
-         "condition, retail price, listed price"],
-        ["2", "Product 2", "Shoes", "1",
-         "condition, retail price, listed price"],
-        ["No items at this stage."],
-        ["No items at this stage."],
-        # Listed from before: nothing asked of it.
-        ["3", "Product 3", "Shoes", "2", ""],
-    ]
-    assert "Product 4" not in page
-    assert 'href="http://testserver/products/1/edit"' in page
+    assert listed("in-progress") == [
+        ["2", "Product 2", "In progress", "condition retail price listed price"],
+        ["1", "Product 1", "In progress", "condition retail price listed price"]]
+    assert listed("needs-photos") == [["No items match."]]
+    # Listed from before: nothing asked of it.
+    assert listed("listed") == [["3", "Product 3", "Listed", ""]]
+    assert listed("sold") == [["4", "Product 4", "Sold", ""]]
 
 
-def test_the_pipeline_page_flags_an_item_not_worth_listing(client, db,
-                                                           listing_minimum):
+def test_an_item_not_worth_listing_is_flagged(client, db, listing_minimum):
     add_product(db, 1, quantity_received=1, listed_price_cents=5499,
                 listed=False, photos_required=True)
     add_product(db, 2, quantity_received=1, listed_price_cents=5500,
                 listed=False, photos_required=True)
 
-    rows = table_rows(client.get("/pipeline").text)
+    rows = table_rows(client.get("/items?stage=needs-photos").text)
 
-    assert ["1", "Product 1 Not worth listing", "Shoes", "1", "0 days",
-            "photos", "Edit"] in rows
-    assert ["2", "Product 2", "Shoes", "1", "0 days", "photos", "Edit"] in rows
+    assert [[row[ID], row[NAME], row[WAITING], row[STILL_NEEDS]]
+            for row in rows] == [
+        ["2", "Product 2", "0 days", "photos"],
+        ["1", "Product 1 Not worth listing", "0 days", "photos"]]
 
 
 # Two people editing one item ------------------------------------------------------
@@ -2562,7 +2440,7 @@ def test_show_on_website_is_ticked_or_not(client, db):
 
 # How long items have waited ----------------------------------------------------
 
-def test_the_pipeline_shows_how_long_each_item_has_waited(client, db):
+def test_the_list_shows_how_long_each_item_has_waited(client, db):
     on = psells.today(db)
     add_product(db, 1, quantity_received=1, listed_price_cents=None,
                 retail_price_cents=None, condition=None,
@@ -2574,25 +2452,25 @@ def test_the_pipeline_shows_how_long_each_item_has_waited(client, db):
     add_product(db, 4, quantity_received=1,
                 listed_on=on - timedelta(days=30))
 
-    rows = {row[0]: row for row in table_rows(client.get("/pipeline").text)}
+    rows = {row[ID]: row for row in table_rows(client.get("/items").text)}
 
-    assert rows["1"][4] == "12 days"
-    assert rows["2"][4] == "1 day"
-    assert rows["3"][4] == "Unknown"
-    assert rows["4"][1] == "Product 4 Not selling"
-    assert rows["3"][1] == "Product 3"
+    assert rows["1"][WAITING] == "12 days"
+    assert rows["2"][WAITING] == "1 day"
+    assert rows["3"][WAITING] == "Unknown"
+    assert rows["4"][NAME] == "Product 4 Not selling"
+    assert rows["3"][NAME] == "Product 3"
 
 
-def test_the_inventory_flags_a_listing_that_is_not_selling(client, db):
+def test_the_list_flags_a_listing_that_is_not_selling(client, db):
     on = psells.today(db)
     add_product(db, 1, quantity_received=1,
                 listed_on=on - timedelta(days=45))
     add_product(db, 2, quantity_received=1,
                 listed_on=on - timedelta(days=29))
 
-    names = [row[NAME] for row in table_rows(client.get("/").text)]
+    names = [row[NAME] for row in table_rows(client.get("/items").text)]
 
-    assert names == ["Product 1 Not selling", "Product 2"]
+    assert names == ["Product 2", "Product 1 Not selling"]
 
 
 def test_the_edit_page_says_when_the_item_arrived_and_was_listed(client, db):
@@ -2622,21 +2500,6 @@ def test_the_edit_page_links_to_research_the_item(client, db):
     assert found == [(address, site) for site, address in psells.research_links(
         psells.all_products(db)[0])]
     assert "Search for Trail Runner on" in " ".join(page.split())
-
-
-def test_each_pipeline_count_opens_its_list(client, db):
-    add_product(db, 1, quantity_received=1)
-
-    page = client.get("/pipeline").text
-
-    links = re.findall(r'<dt>([^<]*)</dt><dd class="num"><a href="([^"]+)">', page)
-    assert links == [("In progress", "#in-progress"),
-                     ("Needs photos", "#needs-photos"),
-                     ("Ready to list", "#ready-to-list"), ("Listed", "#listed"),
-                     ("Sold", "http://testserver/out-of-stock"),
-                     ("Returned", "http://testserver/out-of-stock")]
-    for anchor in ("in-progress", "needs-photos", "ready-to-list", "listed"):
-        assert f'<section id="{anchor}"' in page
 
 
 # The Listed tick -----------------------------------------------------------------
@@ -2719,24 +2582,24 @@ def product_form_in_add(html):
 
 # Price drops ----------------------------------------------------------------------
 
-def test_the_price_drops_page_shows_what_price_drops_finds(client, db):
+def test_the_price_drops_view_shows_what_price_drops_finds(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
     # $25.00 of room, no more than the invented least: left out.
     add_product(db, 2, quantity_received=1, name="Tight", listed_price_cents=6500)
 
-    page = client.get("/price-drops")
+    page = client.get("/items?view=price-drops")
 
     assert page.status_code == 200
-    assert "<th class=\"num\">Break-even price</th>" in page.text
+    assert "<th class=\"num\">Room</th>" in page.text
     assert table_rows(page.text) == [
-        ["1", "Old Boots", "Unknown", "$90.00", "$40.00", "$50.00",
-         "Edit Reviewed"]]
+        ["1", "Old Boots", "Shoes", "Brand new", "Listed", "1", "$90.00",
+         "$40.00", "Unknown", "$50.00", "Reviewed"]]
     assert [psells.format_cents(d["room_cents"])
             for d in psells.price_drops(db)] == ["$50.00"]
 
 
-def test_the_price_drops_page_says_when_there_is_nothing(client, db):
-    rows = table_rows(client.get("/price-drops").text)
+def test_the_price_drops_view_says_when_there_is_nothing(client, db):
+    rows = table_rows(client.get("/items?view=price-drops").text)
 
     assert rows == [["Nothing has sat long enough with room to come down."]]
 
@@ -2836,16 +2699,15 @@ def menus(html):
     return found
 
 
-def test_the_menu_groups_the_pages_under_three_headings(client, db):
+def test_the_menu_groups_the_pages_under_two_headings(client, db):
     assert menus(client.get("/analytics").text) == [
-        ("Products", False, ["In stock", "Pipeline", "Price drops", "Out of stock"]),
         ("Sales", False, ["Sales history", "Returns history"]),
         ("Payments", False, ["Record payment", "Payment history"]),
     ]
 
 
 @pytest.mark.parametrize("path, heading", [
-    ("/pipeline", "Products"), ("/returns-history", "Sales"),
+    ("/returns-history", "Sales"),
     ("/payments/new", "Payments"),
 ])
 def test_a_menus_heading_is_marked_on_its_own_pages(client, db, path, heading):
@@ -2896,9 +2758,14 @@ def test_home_shows_what_needs_doing_and_this_month(client, db):
     assert shown["Balance owing"] == psells.format_cents(
         psells.dashboard_totals(db)["balance_owing"])
     assert f"{on.strftime('%B %Y')} so far" in page
-    # Each count opens the list it counts.
-    assert 'href="http://testserver/pipeline#needs-photos"' in page
-    assert 'href="http://testserver/price-drops"' in page
+    # Each count opens the Items view it counts.
+    assert re.findall(r'<dt><a href="http://testserver/items\?([^"]*)">([^<]*)</a>',
+                      page) == [
+        ("stage=in-progress", "In progress"),
+        ("stage=needs-photos", "Needs photos"),
+        ("stage=ready", "Ready to list"),
+        ("stage=listed&amp;sort=waiting", "Not selling"),
+        ("view=price-drops", "Room for a price drop")]
 
 
 def test_the_home_figures_are_home_summarys(client, db):
@@ -3039,15 +2906,17 @@ def test_a_box_with_a_problem_is_never_hidden(client, db):
     assert ".only-percent:not(.has-error)" in style
 
 
-def test_reviewed_takes_an_item_off_the_price_drops_page(client, db):
+def test_reviewed_takes_an_item_off_the_price_drops_view(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
-    (form,) = [f for f in forms(client.get("/price-drops").text)
+    (form,) = [f for f in forms(client.get("/items?view=price-drops").text)
                if f["action"].endswith("/price-reviewed")]
 
-    response = client.post(form["action"], follow_redirects=False)
+    response = client.post(form["action"], data=form_data(form),
+                           follow_redirects=False)
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/price-drops?done=reviewed")
+    assert response.headers["location"] == (
+        "http://testserver/items?view=price-drops&done=reviewed")
     page = client.get(response.headers["location"]).text
     assert paragraphs(page, "notice")[0][0].startswith("Marked reviewed")
     assert table_rows(page) == [
@@ -3061,63 +2930,52 @@ def test_reviewing_an_item_that_does_not_exist_is_a_404(client, db):
 
 
 def test_a_notice_word_not_known_on_price_drops_shows_nothing(client, db):
-    assert paragraphs(client.get("/price-drops?done=<b>x</b>").text,
+    assert paragraphs(client.get("/items?view=price-drops&done=<b>x</b>").text,
                       "notice") == []
 
 
-# Go to ID ---------------------------------------------------------------------
+# An ID in the search box ----------------------------------------------------------
 
 @pytest.mark.parametrize("typed", ["5", " 5 ", "#5"])
-def test_go_to_id_opens_that_product_and_no_other(client, db, typed):
+def test_an_id_searched_for_opens_that_item_and_no_other(client, db, typed):
     add_product(db, 5, quantity_received=1, name="Watch 5")
     add_product(db, 15, quantity_received=1, name="Watch 15")
     add_product(db, 50, quantity_received=1, name="Model 5 Watch")
 
-    response = client.get("/products/go", params={"id": typed},
+    response = client.get("/items", params={"q": typed},
                           follow_redirects=False)
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/products/5/edit")
+    assert response.headers["location"] == "http://testserver/products/5/edit"
 
 
-def test_go_to_id_opens_an_item_out_of_stock_too(client, db):
+def test_an_id_searched_for_opens_an_item_out_of_stock_too(client, db):
     add_product(db, 7, quantity_received=1)
     add_sale(db, 1, 7, 1)
 
-    response = client.get("/products/go?id=7", follow_redirects=False)
+    response = client.get("/items?q=7", follow_redirects=False)
 
-    assert response.headers["location"].endswith("/products/7/edit")
+    assert response.headers["location"] == "http://testserver/products/7/edit"
 
 
-@pytest.mark.parametrize("typed", ["9", "", "abc", "5x", "-5", "<b>5</b>"])
-def test_go_to_an_id_that_is_no_product_says_so(client, db, typed):
+@pytest.mark.parametrize("typed, says", [
+    ("9", True), ("abc", False), ("5x", False), ("-5", False),
+    ("<b>5</b>", False),
+])
+def test_only_a_bare_number_that_is_no_items_id_says_so(client, db, typed, says):
     add_product(db, 5, quantity_received=1)
 
-    response = client.get("/products/go", params={"id": typed},
-                          follow_redirects=True)
+    page = client.get("/items", params={"q": typed}).text
 
-    assert paragraphs(response.text, "form-error")[0][0] == (
-        "No product has that ID.")
-    assert "<b>5</b>" not in response.text
-
-
-def test_the_inventory_has_the_go_to_id_box_beside_the_search(client, db):
-    found = [form for form in forms(client.get("/").text)
-             if form["action"].endswith("/products/go")]
-
-    assert len(found) == 1 and found[0]["method"] == "get"
-    assert [f["name"] for f in found[0]["inputs"]] == ["id"]
-
-
-def test_only_the_go_to_word_shows_the_no_such_id_sentence(client, db):
-    assert paragraphs(client.get("/?missing=no").text, "form-error") == []
+    assert bool(paragraphs(page, "form-error")) is says
+    assert "<b>5</b>" not in page
 
 
 # Back to Price drops after an edit -------------------------------------------------
 
 def test_an_edit_opened_from_price_drops_goes_back_there(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
-    page = client.get("/price-drops").text
+    page = client.get("/items?view=price-drops").text
     assert 'href="http://testserver/products/1/edit?back=price-drops"' in page
 
     form = edit_form_at(client, "/products/1/edit?back=price-drops")
@@ -3127,7 +2985,8 @@ def test_an_edit_opened_from_price_drops_goes_back_there(client, db):
     response = client.post(form["action"], data=data, follow_redirects=False)
 
     assert response.status_code == 303
-    assert response.headers["location"].endswith("/price-drops?done=saved")
+    assert response.headers["location"] == (
+        "http://testserver/items?view=price-drops&done=saved")
     after = client.get(response.headers["location"]).text
     assert paragraphs(after, "notice")[0][0].startswith("Saved.")
     assert stored(db)["listed_price_cents"] == 8000
@@ -3138,7 +2997,8 @@ def test_cancel_goes_back_to_price_drops_too(client, db):
 
     page = client.get("/products/1/edit?back=price-drops").text
 
-    assert '<a href="http://testserver/price-drops">Cancel</a>' in page
+    assert ('<a href="http://testserver/items?view=price-drops">Cancel</a>'
+            in page)
 
 
 @pytest.mark.parametrize("back", ["", "elsewhere", "https://example.com"])

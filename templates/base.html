@@ -446,10 +446,7 @@
       {#- The login page empties this block: nothing behind the login is
           linked from it. -#}
       {% block nav %}
-      {{ nav_menu("Products", [("inventory_page", "In stock"),
-                               ("pipeline_page", "Pipeline"),
-                               ("price_drops_page", "Price drops"),
-                               ("out_of_stock_page", "Out of stock")]) }}
+      {{ nav_link('items_page', 'Items') }}
       {{ nav_menu("Sales", [("sales_history_page", "Sales history"),
                             ("returns_history_page", "Returns history")]) }}
       {{ nav_menu("Payments", [("add_payment_page", "Record payment"),

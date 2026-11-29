@@ -113,7 +113,7 @@ def test_only_the_login_page_is_public():
 def test_an_expired_session_is_sent_to_log_in(anonymous, db, monkeypatch):
     cookie_value, _ = log_in(db)
     anonymous.cookies.set(SESSION_COOKIE, cookie_value)
-    assert anonymous.get("/", follow_redirects=False).status_code == 200
+    assert anonymous.get("/items", follow_redirects=False).status_code == 200
 
     later = auth.now() + auth.IDLE_LIMIT + datetime.timedelta(seconds=1)
     monkeypatch.setattr(auth, "now", lambda: later)
@@ -149,7 +149,7 @@ def test_logging_in_sets_the_cookie_and_opens_home(anonymous, db):
 
     assert response.status_code == 303
     assert response.headers["location"] == "https://testserver/home"
-    assert anonymous.get("/", follow_redirects=False).status_code == 200
+    assert anonymous.get("/items", follow_redirects=False).status_code == 200
     assert sessions(db) == 1
 
 
