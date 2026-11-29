@@ -161,7 +161,9 @@ is under **How this works**.
 
 - **Items**: every item, in one table. With no search or filter it lists the
   items in stock; any search or filter shows every item that matches, sold
-  and returned ones too. The search takes a name, a category or an ID: a
+  ones too. An item whose every unit went back to the partner is in no
+  view, search or count unless the stage Returned is picked; its ID still
+  opens it. The search takes a name, a category or an ID: a
   bare ID, such as `42` or `#42`, opens that item, so an ID written on a
   shelf item is one number away. The filters are stage (In progress, Needs
   photos, Ready to list, Listed, Sold, Returned), stock (in, out, all),
@@ -174,7 +176,9 @@ is under **How this works**.
   needs, its price and partner share and how long it has waited, flagged
   when not worth listing and, once listed for the days set as
   `stale_listing_days` in `data/config.json`, when not selling. A click
-  anywhere on a row opens the item. The old addresses (`/`, `/pipeline`,
+  anywhere on a row opens the item, and whatever is done there (save,
+  cancel, sell, return, delete) comes back to the same view, search,
+  filters and sort included, at that item's row. The old addresses (`/`, `/pipeline`,
   `/out-of-stock`, `/price-drops`) open the matching view.
 - **Price drops** (a view of Items): listed items that have sat at least
   `stale_listing_days`, or since before PSells recorded listing dates, whose
@@ -183,9 +187,13 @@ is under **How this works**.
   `price_drop_minimum_room_cents` in `data/config.json` are left out.
   **Reviewed**, or changing an item's price, takes it off the list until it
   has gone `stale_listing_days` again without selling.
+  On a phone, and wherever the table scrolls sideways, a row's button is
+  under the item's name.
 - **On Insta not on site** (a view of Items): the items on Instagram that
   the public website does not show, each with why: not ticked, not listed,
   no stock or no photo, the same four conditions the website sync sends by.
+  An item off the site only for want of its tick has **Put on website**,
+  which ticks it; the sync sends it within about 30 seconds.
 - **An item's page**: **Sell** and **Return** while it has a unit left, its
   partner share and its profit at its price, flagged **Not worth listing**
   under the minimum in `data/config.json` (`minimum_listing_profit_cents`),

@@ -59,6 +59,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [PSells is not an installable app](#psells-is-not-an-installable-app)
 - [One Items page replaces four lists](#one-items-page-replaces-four-lists)
 - [One vocabulary on the pages: Items, Partner share, Price](#one-vocabulary-on-the-pages-items-partner-share)
+- [An item opened from Items goes back to its view](#an-item-opened-from-items-goes-back-to-its-view)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -1069,6 +1070,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   in the same save; and saving stays on the item's page, saying Saved,
   rather than going to the inventory, except from Price drops, which it
   still returns to.
+  *Later replaced, in part: [An item opened from Items goes back to its view](#an-item-opened-from-items-goes-back-to-its-view).*
 
 - <a id="one-dated-scan-exception-for-a-python-flaw-no-release-fixes-yet"></a>**One dated scan exception, for a Python flaw no release fixes yet.**
   On 27 November 2026 the scan found five critical flaws in nginx 1.30.6,
@@ -1178,3 +1180,22 @@ readable; they are in its history in git, up to commit 7ecee20.
   was reloaded onto both first, while the old app still matched, then the
   app was rebuilt, so no page was unstyled at any point; then the old hash
   came out and the test went back to one.
+
+- <a id="an-item-opened-from-items-goes-back-to-its-view"></a>**An item opened from Items goes back to its view.**
+  Using the Items page, Pierre lost his place every time he opened an
+  item: a save stayed on the item, and anything else went to the default
+  list. From 29 November 2026 a row's link carries its view (search,
+  filters, sort, quick view) as ?back=, and every way out of the item
+  (save, cancel, sell, return, delete) goes back to that view at the
+  item's row, #item-ID, kept clear of the sticky headings. An item opened
+  some other way still stays on its page when saved, as decided on 27
+  November. Only the Items page's own filters with values they accept
+  travel, rebuilt in a fixed order, and the way back is always /items, so
+  the address cannot send anyone elsewhere; any ?back=, valid or not,
+  means the item came from Items. At the same time, from real use: an
+  item whose every unit went back to the partner is left out of every
+  view, search and count unless Stage = Returned is picked, since it is
+  done with, though its records are unchanged and its ID still opens it;
+  and Put on website ticks, from the On Insta not on site view, an item
+  off the site only for want of its tick. On a narrow screen a row's
+  button is under the name, as the table scrolls sideways there.
