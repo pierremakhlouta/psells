@@ -114,7 +114,7 @@
     {% set product = row.product %}
     <tr>
       <td class="num">{{ product.id }}</td>
-      <td><a href="{{ url_for('edit_product_page', product_id=product.id) }}{{ '?back=price-drops' if price_drops else '' }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
+      <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id) }}{{ '?back=price-drops' if price_drops else '' }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not yet" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>

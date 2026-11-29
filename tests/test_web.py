@@ -528,11 +528,11 @@ def test_the_sales_page_shows_sales_history_newest_first(client, db):
         # Date, product, category, quantity and the partner's cut first, so
         # a picture of those shows the partner nothing of the prices.
         ["2026-09-10", "Box Logo Hoodie", "Hoodies", "3",
-         "$120.60", "$125.50", "$376.50", "$255.90", "Edit Delete"],
+         "$120.60", "$125.50", "$376.50", "$255.90"],
         ["2026-09-03", "Jordan 1 Chicago", "Shoes", "2",
-         "$66.66", "$88.00", "$176.00", "$109.34", "Edit Delete"],
+         "$66.66", "$88.00", "$176.00", "$109.34"],
         ["2026-09-03", "Jordan 1 Chicago", "Shoes", "1",
-         "$35.00", "$90.00", "$90.00", "$55.00", "Edit Delete"],
+         "$35.00", "$90.00", "$90.00", "$55.00"],
     ]
 
 
@@ -546,7 +546,7 @@ def test_the_sales_page_shows_what_sales_history_returns(client, db):
          str(sale["quantity"]), psells.format_cents(sale["partner_cut_cents"]),
          psells.format_cents(sale["sale_price_cents"]),
          psells.format_cents(sale["sale_total_cents"]),
-         psells.format_cents(sale["profit_cents"]), "Edit Delete"]
+         psells.format_cents(sale["profit_cents"])]
         for sale in psells.sales_history(db)
     ]
 
@@ -571,9 +571,9 @@ def test_the_returns_page_shows_returns_newest_first_with_notes(client, db):
     rows = table_rows(client.get("/returns-history").text)
 
     assert rows == [
-        ["2026-09-12", "Jordan 1 Chicago", "Shoes", "2", "", "Edit Delete"],
-        ["2026-09-12", "Box Logo Hoodie", "Hoodies", "1", "Torn seam", "Edit Delete"],
-        ["2026-09-05", "Jordan 1 Chicago", "Shoes", "1", "Wrong size", "Edit Delete"],
+        ["2026-09-12", "Jordan 1 Chicago", "Shoes", "2", ""],
+        ["2026-09-12", "Box Logo Hoodie", "Hoodies", "1", "Torn seam"],
+        ["2026-09-05", "Jordan 1 Chicago", "Shoes", "1", "Wrong size"],
     ]
 
 
@@ -583,9 +583,9 @@ def test_the_payments_page_shows_payments_newest_first(client, db):
     rows = table_rows(client.get("/payments-history").text)
 
     assert rows == [
-        ["2026-09-20", "$123.45", "", "Edit Delete"],
-        ["2026-09-15", "$0.00", "Nothing owed", "Edit Delete"],
-        ["2026-09-15", "$50.00", "First transfer", "Edit Delete"],
+        ["2026-09-20", "$123.45", ""],
+        ["2026-09-15", "$0.00", "Nothing owed"],
+        ["2026-09-15", "$50.00", "First transfer"],
     ]
 
 
@@ -596,17 +596,15 @@ def test_the_history_pages_show_what_the_api_serves(client, db):
     assert table_rows(client.get("/sales-history").text) == [
         [s["date"], s["name"], s["category"], str(s["quantity"]),
          money(s["partner_cut_cents"]), money(s["sale_price_cents"]),
-         money(s["sale_total_cents"]), money(s["profit_cents"]),
-         "Edit Delete"]
+         money(s["sale_total_cents"]), money(s["profit_cents"])]
         for s in client.get("/sales").json()
     ]
     assert table_rows(client.get("/returns-history").text) == [
-        [r["date"], r["name"], r["category"], str(r["quantity"]), r["notes"],
-         "Edit Delete"]
+        [r["date"], r["name"], r["category"], str(r["quantity"]), r["notes"]]
         for r in client.get("/returns").json()
     ]
     assert table_rows(client.get("/payments-history").text) == [
-        [p["date"], money(p["amount_cents"]), p["notes"], "Edit Delete"]
+        [p["date"], money(p["amount_cents"]), p["notes"]]
         for p in client.get("/payments").json()
     ]
 
@@ -619,7 +617,7 @@ def test_a_payment_recorded_on_the_page_appears_in_the_history(client, db):
 
     rows = table_rows(client.get("/payments-history").text)
 
-    assert rows == [["2026-09-30", "$75.25", "Cash", "Edit Delete"]]
+    assert rows == [["2026-09-30", "$75.25", "Cash"]]
 
 
 def test_markup_in_history_text_is_escaped(client, db):
@@ -657,16 +655,24 @@ def corrections(db):
                       "ORDER BY id").fetchall()
 
 
-def test_every_history_row_links_to_its_edit_and_delete_pages(client, db):
+def test_every_history_row_opens_its_edit_page_and_delete_is_only_there(
+        client, db):
     add_history(db)
 
     for path, kind in [("/sales-history", "sales"),
                        ("/returns-history", "returns"),
                        ("/payments-history", "payments")]:
         page = client.get(path).text
+        assert "/delete" not in page, path
         for record_id in (1, 2, 3):
-            assert f'href="http://testserver/{kind}-history/{record_id}/edit"' in page
-            assert f'href="http://testserver/{kind}-history/{record_id}/delete"' in page
+            assert (f'<a class="row-link" href="http://testserver/{kind}-history/'
+                    f'{record_id}/edit">') in page
+            edit = client.get(f"/{kind}-history/{record_id}/edit").text
+            assert f'href="http://testserver/{kind}-history/{record_id}/delete"' in edit
+            # And the delete link asks before it deletes.
+            confirm = client.get(f"/{kind}-history/{record_id}/delete")
+            assert confirm.status_code == 200
+            assert [f["method"] for f in forms(confirm.text)] == ["post"]
 
 
 def test_a_sale_edit_form_starts_from_the_sale_and_shows_what_stays(client,

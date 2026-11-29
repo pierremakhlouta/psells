@@ -31,22 +31,19 @@
       <th class="num">Price each</th>
       <th class="num">Sale total</th>
       <th class="num">Profit</th>
-      <th><span class="visually-hidden">Actions</span></th>
     </tr>
   </thead>
   <tbody>
     {% for sale in rows %}
     <tr>
       <td>{{ sale.date }}</td>
-      <td>{{ sale.name }}</td>
+      <td><a class="row-link" href="{{ url_for('edit_sale_page', record_id=sale.id) }}">{{ sale.name }}</a></td>
       <td>{{ sale.category }}</td>
       <td class="num">{{ sale.quantity }}</td>
       <td class="num">{{ sale.partner_cut_cents|money }}</td>
       <td class="num">{{ sale.sale_price_cents|money }}</td>
       <td class="num">{{ sale.sale_total_cents|money }}</td>
       <td class="num">{{ sale.profit_cents|money }}</td>
-      <td class="row-actions"><a href="{{ url_for('edit_sale_page', record_id=sale.id) }}">Edit</a>
-        <a href="{{ url_for('delete_sale_page', record_id=sale.id) }}">Delete</a></td>
     </tr>
     {% endfor %}
   </tbody>

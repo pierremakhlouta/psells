@@ -201,3 +201,41 @@ def test_the_page_is_behind_the_login(anonymous):
 
     assert page.status_code in (302, 303)
     assert "/login" in page.headers["location"]
+
+
+# Rows open the item -------------------------------------------------------------
+
+def test_each_row_is_one_link_to_its_item_stretched_over_the_row(client, db):
+    a_shop(db)
+
+    page = client.get("/items?stock=all").text
+    links = re.findall(r'<a class="row-link" href="http://testserver/products/(\d+)/edit">',
+                       page)
+
+    assert sorted(int(i) for i in links) == list(range(1, 8))
+    # The stretch is CSS alone: the link's ::after covers its row.
+    assert ".row-link::after" in page and "inset: 0" in page
+    assert "tbody tr:has(.row-link) { position: relative" in page
+
+
+def test_a_button_in_a_row_sits_above_the_rows_link(client, db):
+    a_shop_with_drops(db)
+
+    page = client.get("/items?view=price-drops").text
+
+    assert "tbody tr:has(.row-link) form { position: relative; z-index: 1; }" in page
+    assert 'href="http://testserver/products/2/edit?back=price-drops"' in page
+
+
+def test_the_item_page_offers_sell_and_return_while_there_is_stock(client, db):
+    add_product(db, 1, 2)
+    add_product(db, 2, 1)
+    add_sale(db, 1, 2, 1)
+
+    in_stock = client.get("/products/1/edit").text
+    sold_out = client.get("/products/2/edit").text
+
+    assert 'href="http://testserver/products/1/sell">Sell</a>' in in_stock
+    assert 'href="http://testserver/products/1/return">Return</a>' in in_stock
+    assert "/products/2/sell" not in sold_out
+    assert "/products/2/return" not in sold_out
