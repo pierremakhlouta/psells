@@ -75,7 +75,7 @@ spec:
       # before the app starts. The app's own image, pin and limits.
       initContainers:
         - name: sample-photos
-          image: ghcr.io/pierremakhlouta/psells:547e6f6ce7ae4d169aa678c0dd3f7c26e0d28283@sha256:21ce30e9b3655a974404b49d8b6babe6c78e183bed02abf5472dff685a91435a
+          image: ghcr.io/pierremakhlouta/psells:a1ac738ff79040250d3622cb8b07b49173d38b93@sha256:c749032805310463a140b61f2fdc4a8a3279b12d0aea36f1cc4676b75e01b62e
           command: ["sh", "-c", "cp /sample-photos/*.jpg /photos/"]
           securityContext:
             runAsUser: 10001
@@ -98,7 +98,7 @@ spec:
               mountPath: /photos
       containers:
         - name: app
-          image: ghcr.io/pierremakhlouta/psells:547e6f6ce7ae4d169aa678c0dd3f7c26e0d28283@sha256:21ce30e9b3655a974404b49d8b6babe6c78e183bed02abf5472dff685a91435a
+          image: ghcr.io/pierremakhlouta/psells:a1ac738ff79040250d3622cb8b07b49173d38b93@sha256:c749032805310463a140b61f2fdc4a8a3279b12d0aea36f1cc4676b75e01b62e
           # The image's own command, but on the pod's loopback only.
           command: ["uvicorn", "api:app", "--host", "127.0.0.1", "--port", "8000"]
           env:
@@ -155,7 +155,7 @@ spec:
               mountPath: /photos
 
         - name: nginx
-          image: ghcr.io/pierremakhlouta/psells:nginx-547e6f6ce7ae4d169aa678c0dd3f7c26e0d28283@sha256:72761879f50c31e06c1ca0c795fcbd9b53e445bcd157408b3b37dee5b818f8c8
+          image: ghcr.io/pierremakhlouta/psells:nginx-a1ac738ff79040250d3622cb8b07b49173d38b93@sha256:a9f44b3818fccd64b1d8770de069a704cfeceb61b57eb10a14a91a7854ba686e
           ports:
             - name: https
               containerPort: 8443
