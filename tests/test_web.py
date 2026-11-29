@@ -282,15 +282,20 @@ def test_with_nothing_out_of_stock_it_says_so(client, db):
     assert out_of_stock_rows(client) == [["No items match."]]
 
 
-def test_every_item_is_in_stock_or_out_of_it_and_never_both(client, db):
+def test_every_item_is_in_stock_out_of_it_or_returned_and_never_two(client,
+                                                                     db):
     add_both_kinds(db)
 
     inside = [row[ID] for row in table_rows(client.get("/items").text)]
     out = [row[ID] for row in out_of_stock_rows(client)]
+    returned = [row[ID] for row in
+                table_rows(client.get("/items?stage=returned").text)]
 
     assert inside == ["2", "1"]
-    assert out == ["5", "4", "3"]
-    assert sorted(inside + out) == sorted(
+    # 4 went back to the partner whole: only Stage = Returned shows it.
+    assert out == ["5", "3"]
+    assert returned == ["4"]
+    assert sorted(inside + out + returned) == sorted(
         str(p["id"]) for p in client.get("/products").json())
 
 
@@ -299,9 +304,8 @@ def test_each_out_of_stock_row_gives_the_reason_psells_gives(client, db):
 
     stages = {row[ID]: row[STAGE] for row in out_of_stock_rows(client)}
 
-    # Sold out and Returned are the stage's own word; a mix says how many.
-    assert stages == {"3": "Sold", "4": "Returned",
-                      "5": "Sold 2 sold, 1 returned of 3"}
+    # Sold out is the stage's own word; a mix says how many.
+    assert stages == {"3": "Sold", "5": "Sold 2 sold, 1 returned of 3"}
     assert psells.out_of_stock_reason(
         psells.out_of_stock_products(db)[2]) == "2 sold, 1 returned of 3"
 
@@ -323,6 +327,8 @@ def test_out_of_stock_shows_what_the_api_serves(client, db):
          psells.format_cents(p["listed_price_cents"]),
          psells.format_cents(p["partner_share_cents"])]
         for p in client.get("/products/out-of-stock").json()
+        # The API lists every item; the page leaves out a Returned one.
+        if p["quantity_sold"] > 0
     ]
 
 
@@ -331,8 +337,10 @@ def test_a_search_covers_every_item_unless_a_stock_is_chosen(client, db):
 
     assert ids_shown(client, q="chicago") == ["3", "1"]
     assert [row[ID] for row in out_of_stock_rows(client, q="chicago")] == ["3"]
-    assert [row[ID] for row in out_of_stock_rows(client, q=" HOODIES ")] == [
-        "4"]
+    # The hoodie went back whole: a search finds it under Returned only.
+    assert out_of_stock_rows(client, q=" HOODIES ") == [["No items match."]]
+    assert [row[ID] for row in table_rows(client.get(
+        "/items", params={"q": " HOODIES ", "stage": "returned"}).text)] == ["4"]
 
 
 def test_out_of_stock_rows_offer_no_actions_and_the_edit_page_offers_delete(
@@ -2199,7 +2207,7 @@ def test_an_unresearched_item_reads_not_yet_on_every_page(client, db):
 
     add_product(db, 2, quantity_received=1, **LIGHT)
     add_return(db, 1, item_id=2, quantity=1)
-    (row,) = table_rows(client.get("/items?stock=out").text)
+    (row,) = table_rows(client.get("/items?stage=returned").text)
     assert row[CONDITION] == "Not yet"
     assert row[PARTNER_SHARE] == "Unknown"
 

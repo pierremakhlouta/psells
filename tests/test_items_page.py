@@ -212,7 +212,8 @@ def test_each_row_is_one_link_to_its_item_stretched_over_the_row(client, db):
     links = re.findall(r'<a class="row-link" href="http://testserver/products/(\d+)/edit">',
                        page)
 
-    assert sorted(int(i) for i in links) == list(range(1, 8))
+    # 6 is Returned, shown only under stage=returned.
+    assert sorted(int(i) for i in links) == [1, 2, 3, 4, 5, 7]
     # The stretch is CSS alone: the link's ::after covers its row.
     assert ".row-link::after" in page and "inset: 0" in page
     assert "tbody tr:has(.row-link) { position: relative" in page

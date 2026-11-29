@@ -55,6 +55,13 @@ def ids(result):
     return [row["product"]["id"] for row in result["rows"]]
 
 
+def not_returned(products):
+    """The products a view shows: every one but those whose every unit went
+    back to the partner (stage Returned), which only stage=returned shows."""
+    return [p for p in products
+            if psells.product_stage(p, True) != "Returned"]
+
+
 # website_reasons -------------------------------------------------------------
 
 def a_row(**overrides):
@@ -163,7 +170,7 @@ def test_each_stock_choice_is_the_list_that_function_gives(db, config, stock,
     a_shop(db)
 
     assert sorted(ids(psells.items(db, stock=stock))) == [
-        p["id"] for p in listing(db)]
+        p["id"] for p in not_returned(listing(db))]
 
 
 def test_an_item_out_of_stock_says_why(db, config):
@@ -171,9 +178,10 @@ def test_an_item_out_of_stock_says_why(db, config):
 
     reasons = {row["product"]["id"]: row["out_of_stock"]
                for row in psells.items(db, stock="all")["rows"]}
+    [returned] = psells.items(db, stage="returned")["rows"]
 
     assert reasons[5] == "Sold out"
-    assert reasons[6] == "Returned"
+    assert returned["out_of_stock"] == "Returned"
     assert reasons[4] is None
 
 
@@ -208,8 +216,8 @@ def test_a_search_matches_names_and_categories_as_the_cli_does(db, config):
 
     for term in ("bags", "SCARF", "o"):
         assert sorted(ids(psells.items(db, q=term))) == [
-            p["id"] for p in
-            psells.find_items_by_name_or_category(everything, term)]
+            p["id"] for p in not_returned(
+                psells.find_items_by_name_or_category(everything, term))]
         assert psells.items(db, q=term)["no_such_id"] is False
 
 
@@ -273,7 +281,8 @@ def test_the_choices_offered_are_the_values_items_have(db, config):
 def test_filters_combine(db, config):
     a_shop(db)
 
-    assert ids(psells.items(db, category="Shoes", stock="out")) == [6, 5]
+    assert ids(psells.items(db, category="Shoes", stock="out")) == [5]
+    assert ids(psells.items(db, category="Shoes", stage="returned")) == [6]
 
 
 @pytest.mark.parametrize("asked", [
@@ -344,7 +353,8 @@ def test_the_chips_do_not_change_with_the_filters(db, config):
 def test_newest_first_by_default(db, config):
     a_shop(db)
 
-    assert ids(psells.items(db, stock="all")) == [7, 6, 5, 4, 3, 2, 1]
+    # 6 is Returned, so in no list but its own.
+    assert ids(psells.items(db, stock="all")) == [7, 5, 4, 3, 2, 1]
 
 
 def test_waiting_longest_is_the_pipelines_order(db, config):
@@ -353,7 +363,7 @@ def test_waiting_longest_is_the_pipelines_order(db, config):
     result = psells.items(db, stock="all", sort="waiting")
 
     assert ids(result) == [p["id"] for p in sorted(
-        psells.all_products(db), key=psells.oldest_first)]
+        not_returned(psells.all_products(db)), key=psells.oldest_first)]
 
 
 def test_price_highest_first_and_none_last(db, config):
@@ -376,3 +386,58 @@ def test_a_sort_asked_for_overrides_the_price_drops_order(db, config):
     assert ids(psells.items(db, view="price-drops", sort="newest")) == [2, 1]
     assert ids(psells.items(db, view="price-drops", sort="waiting")) == [1, 2]
 
+
+
+# Returned items stay out of sight ---------------------------------------------
+#
+# An item whose every unit went back to the partner is done with. It is left
+# out of every view, search and count unless Returned is the stage asked for;
+# its records stay as they are, and its ID still opens it.
+
+def test_a_returned_item_is_in_no_view_unless_returned_is_asked_for(db, config):
+    a_shop(db)  # item 6 is Returned
+
+    for asked in [{}, {"stock": "all"}, {"stock": "out"}, {"q": "product"},
+                  {"category": "Shoes"}, {"condition": "Brand new"},
+                  {"channel": "instagram"}, {"sort": "waiting"},
+                  {"view": "price-drops"}]:
+        assert 6 not in ids(psells.items(db, **asked)), asked
+
+    assert ids(psells.items(db, stage="returned")) == [6]
+
+
+def test_a_returned_item_still_opens_by_its_id(db, config):
+    a_shop(db)
+
+    assert psells.items(db, q="6") == {"jump": 6}
+    assert psells.items(db, q="#6") == {"jump": 6}
+
+
+def test_no_count_includes_a_returned_item(db, config):
+    a_shop(db)
+    add_product(db, 9, 1, on_instagram=True)
+    add_return(db, 2, 9, 1)  # Returned, on Instagram, not on the website
+
+    chips = psells.items(db)["chips"]
+
+    assert chips["instagram-not-website"] == len(
+        ids(psells.items(db, channel="instagram-not-website")))
+    assert 9 not in ids(psells.items(db, channel="instagram-not-website"))
+
+
+def test_an_item_partly_returned_and_partly_sold_still_shows(db, config):
+    """Sold, not Returned: it sold something, so it is history worth seeing."""
+    add_product(db, 1, 3)
+    add_sale(db, 1, 1, 2)
+    add_return(db, 1, 1, 1)
+
+    assert ids(psells.items(db, stock="out")) == [1]
+
+
+def test_the_records_of_a_returned_item_are_left_as_they_are(db, config):
+    a_shop(db)
+    before = db.execute("SELECT * FROM products_view WHERE id = 6").fetchone()
+
+    psells.items(db)
+
+    assert db.execute("SELECT * FROM products_view WHERE id = 6").fetchone() == before

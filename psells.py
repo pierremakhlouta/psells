@@ -1113,7 +1113,8 @@ def items(connection, **asked):
     With no search or filter at all it shows the items in stock, the list
     the page replaced; any search or filter, a Sold or Returned stage among
     them, drops that default, so a search finds a sold item too. stock=all
-    asks for every item outright.
+    asks for every item outright. A Returned item, every unit back with the
+    partner, is left out of everything unless stage=returned is asked for.
 
     A search that is a bare ID (42 or #42) of an existing item returns only
     {"jump": id}: the page goes straight to it. Any other search matches
@@ -1160,6 +1161,13 @@ def items(connection, **asked):
                              else out_of_stock_reason(product)),
             "drop": drops.get(product["id"]),
         })
+
+    # An item whose every unit went back to the partner is done with: it is
+    # in no view, search or count unless Returned is the stage asked for
+    # (Pierre, 28 November 2026). Its records stay as they are, and its ID
+    # still opens it, above.
+    if filters["stage"] != "returned":
+        rows = [row for row in rows if row["stage"] != "Returned"]
 
     stages = {stage: sum(1 for row in rows if row["stage"] == stage)
               for stage in STAGES}
