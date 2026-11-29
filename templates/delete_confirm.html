@@ -21,20 +21,20 @@
 <p class="form-error" role="alert">{{ blocker }}
   Deleting it would lose that history, so it is refused.
   If you no longer stock it, leaving it in place costs nothing.</p>
-<p><a href="{{ url_for('edit_product_page', product_id=product.id) }}">Back to the item</a></p>
+<p><a href="{{ keep(request, url_for('edit_product_page', product_id=product.id)) }}">Back to the item</a></p>
 {% elif photo_blocker %}
 <p class="form-error" role="alert">{{ photo_blocker }}</p>
-<p><a href="{{ url_for('edit_product_page', product_id=product.id) }}">Back to the item</a></p>
+<p><a href="{{ keep(request, url_for('edit_product_page', product_id=product.id)) }}">Back to the item</a></p>
 {% else %}
 <p class="lead">This item has no sales and no returns. Deleting it removes it
   permanently; there is no undo.</p>
 
 {#- method="post" and a button, never a link: a delete must not be something a
     prefetch, a link preview or a refresh can do. -#}
-<form class="actions" action="{{ url_for('delete_product_submit', product_id=product.id) }}" method="post">
+<form class="actions" action="{{ keep(request, url_for('delete_product_submit', product_id=product.id)) }}" method="post">
   {{ form_token() }}
   <button type="submit" class="danger">Delete item</button>
-  <a href="{{ url_for('edit_product_page', product_id=product.id) }}">Cancel</a>
+  <a href="{{ keep(request, url_for('edit_product_page', product_id=product.id)) }}">Cancel</a>
 </form>
 {% endif %}
 {% endblock %}

@@ -70,9 +70,9 @@
   gone as long again without selling.</p>
 {% endif %}
 {% if saved %}
-<p class="notice" role="status">Saved. A new price counts as reviewing the
-  item, so it is off the list until it has gone as long again without
-  selling.</p>
+<p class="notice" role="status">Saved {{ saved.name }}.{% if price_drops %} A new
+  price counts as reviewing the item, so it is off the list until it has gone
+  as long again without selling.{% endif %}</p>
 {% endif %}
 
 <ul class="chips" aria-label="Quick views">
@@ -140,9 +140,9 @@
   <tbody>
     {% for row in rows %}
     {% set product = row.product %}
-    <tr>
+    <tr id="item-{{ product.id }}">
       <td class="num">{{ product.id }}</td>
-      <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id) }}{{ '?back=price-drops' if price_drops else '' }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
+      <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not yet" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
@@ -158,7 +158,7 @@
       {% if price_drops %}
       <td class="num">{{ row.drop.room_cents|money }}</td>
       <td class="row-actions">
-        <form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id) }}" method="post">
+        <form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
           {{ form_token() }}
           <button type="submit">Reviewed</button>
         </form>

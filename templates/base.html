@@ -212,6 +212,8 @@
     @media (max-width: 760px) {
       table { display: block; overflow-x: auto; }
       th { top: 0; }
+      /* The menu is taller here, in two lines, and the heading scrolls. */
+      tbody tr[id] { scroll-margin-top: 6rem; }
     }
     /* The Items table has the most columns: it scrolls inside itself up to
        a laptop's width, and its heading sticks only above that. A table
@@ -350,6 +352,11 @@
     .row-link:focus-visible { outline: none; }
     tbody tr:has(.row-link:focus-visible) { outline: 2px solid #0969da; outline-offset: -2px; }
     tbody tr:has(.row-link) form { position: relative; z-index: 1; }
+
+    /* The row an item came back to (#item-ID): clear of the menu and the
+       table's sticky heading, and marked until another is chosen. */
+    tbody tr[id] { scroll-margin-top: calc(var(--header-height) + 3.5rem); }
+    tbody tr:target { background: var(--gold-soft); box-shadow: inset 4px 0 0 var(--gold); }
 
     .item-actions { display: flex; gap: 0.75rem; margin: 0 0 1rem; }
     .button-link {

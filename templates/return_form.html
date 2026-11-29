@@ -29,7 +29,7 @@
 <p class="form-error" role="alert">The return was not recorded. Fix the fields marked below.</p>
 {% endif %}
 
-<form class="product-form" action="{{ url_for('return_product_submit', product_id=product.id) }}" method="post">
+<form class="product-form" action="{{ keep(request, url_for('return_product_submit', product_id=product.id)) }}" method="post">
   {{ form_token() }}
   {{ field("quantity", "Quantity returned", inputmode="numeric", required=true) }}
   {{ field("date", "Date", hint="Today unless you change it.", type="date") }}
@@ -37,7 +37,7 @@
 
   <div class="actions">
     <button type="submit">Record return</button>
-    <a href="{{ url_for('items_page') }}">Cancel</a>
+    <a href="{{ way_back(request, product.id) }}">Cancel</a>
   </div>
 </form>
 

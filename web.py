@@ -25,6 +25,7 @@ passwords and sessions are in auth.py; this file only carries the cookie.
 
 import datetime
 import os
+import urllib.parse
 from datetime import date
 from typing import Annotated, Literal
 
@@ -231,7 +232,7 @@ def items_page(request: Request, connection: Connection, q: str = "",
                stage: str = "", stock: str = "", channel: str = "",
                category: str = "", condition: str = "", view: str = "",
                sort: str = "", sold: str = "", returned: str = "",
-               paid: str = "", done: str = ""):
+               paid: str = "", done: str = "", saved: str = ""):
     """Every item, searched and filtered: the one list that replaces In
     stock, Pipeline, Out of stock and Price drops.
 
@@ -264,6 +265,7 @@ def items_page(request: Request, connection: Connection, q: str = "",
                 if product_id.isdigit() else None)
 
     sold_item, returned_item = named(sold), named(returned)
+    saved_item = named(saved)
     gone = next((item for item in (sold_item, returned_item)
                  if item is not None and not item["quantity_available"] > 0),
                 None)
@@ -293,7 +295,10 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "paid": next((payment for payment in psells.all_payments(connection)
                       if str(payment["id"]) == paid), None) if paid else None,
         "reviewed": done == "reviewed",
-        "saved": done == "saved",
+        "saved": saved_item,
+        # This view, for each row's link to carry, so the item comes back here.
+        "back_query": item_view(urllib.parse.urlencode(
+            {key: value for key, value in filters.items() if value})),
     })
 
 
@@ -319,8 +324,8 @@ def price_reviewed_submit(request: Request, connection: Connection,
         return not_found(request, product_id)
 
     return RedirectResponse(
-        request.url_for("items_page").include_query_params(
-            view="price-drops", done="reviewed"),
+        items_return(request, came_from(request) or "view=price-drops",
+                     done="reviewed"),
         status_code=303,
     )
 
@@ -424,16 +429,65 @@ def more_details_open(values, problems, photo_problem):
                    for key in hidden if key != "version"))
 
 
-# The pages an edit can return to instead of the inventory, by a fixed word in
-# the address (?back=price-drops), so the address can only choose among
-# these and never name a page of its own.
-RETURN_PAGES = {"price-drops": {"view": "price-drops"}}
+# Keeping the Items view ---------------------------------------------------------
+#
+# An item opened from Items carries the view it was opened from in its
+# address, as ?back= and the view's own query, and every way out of the item
+# (save, cancel, sell, return, delete) goes back to that view, at the item's
+# row. Only the Items page's own filters, with values they accept, travel:
+# the way back is always /items, so the address cannot send anyone elsewhere.
+
+ITEM_VIEW_KEYS = ("q", "stage", "stock", "channel", "category", "condition",
+                  "view", "sort")
+
+
+def item_view(raw):
+    """The Items view in a ?back=: its known filters with valid values, as a
+    query in a fixed order; "" for the default view; None when there is no
+    back at all, for an item opened some other way. The word price-drops,
+    which these addresses carried before 28 November 2026, is that view."""
+    if raw is None:
+        return None
+    if raw == "price-drops":
+        raw = "view=price-drops"
+    asked = {key: value for key, value in urllib.parse.parse_qsl(raw)
+             if key in ITEM_VIEW_KEYS}
+    filters = psells.item_filters(**asked)
+    return urllib.parse.urlencode({key: value for key, value in filters.items()
+                                   if value})
 
 
 def came_from(request):
-    """The word for the page an edit was opened from, or None."""
-    back = request.query_params.get("back", "")
-    return back if back in RETURN_PAGES else None
+    """The Items view this request was opened from, or None."""
+    return item_view(request.query_params.get("back"))
+
+
+def items_return(request, back, product_id=None, **notice):
+    """The address of the Items view back describes, with a notice's word,
+    at product_id's row when one is given."""
+    query = dict(urllib.parse.parse_qsl(back or ""))
+    query.update({key: str(value) for key, value in notice.items()})
+    url = request.url_for("items_page")
+    if query:
+        url = url.include_query_params(**query)
+    return str(url) + (f"#item-{product_id}" if product_id else "")
+
+
+def keep(request, url):
+    """url with the Items view this page was opened from, if any, carried on,
+    for a template's links and forms."""
+    back = came_from(request)
+    return url if back is None else url.include_query_params(back=back)
+
+
+def way_back(request, product_id=None):
+    """Where a Cancel on an item's page or form leads: the Items view it was
+    opened from, at its row, or the default Items view."""
+    return items_return(request, came_from(request) or "", product_id)
+
+
+templates.env.globals["keep"] = keep
+templates.env.globals["way_back"] = way_back
 
 
 # What a photo change reports on the Edit page, by a fixed word in the address.
@@ -469,7 +523,7 @@ def product_form(request, connection, values, problems, status_code=200,
     else:
         action = request.url_for("edit_product_submit",
                                  product_id=product["id"])
-        if back:
+        if back is not None:
             action = action.include_query_params(back=back)
 
     return templates.TemplateResponse(
@@ -670,10 +724,9 @@ def edit_product_submit(request: Request, connection: Connection,
                             changed_meanwhile=True)
 
     back = came_from(request)
-    if back:
+    if back is not None:
         return RedirectResponse(
-            request.url_for("items_page").include_query_params(
-                **RETURN_PAGES[back], done="saved"),
+            items_return(request, back, product_id, saved=product_id),
             status_code=303)
 
     saved = request.url_for("edit_product_page", product_id=product_id)
@@ -760,9 +813,10 @@ def sell_product_submit(request: Request, connection: Connection,
         return sale_form(request, product, fields,
                          {"quantity": str(refused)}, status_code=409)
 
+    back = came_from(request)
     return RedirectResponse(
-        request.url_for("items_page").include_query_params(
-            sold=product_id),
+        items_return(request, back, product_id if back is not None else None,
+                     sold=product_id),
         status_code=303,
     )
 
@@ -828,9 +882,10 @@ def return_product_submit(request: Request, connection: Connection,
         return return_form(request, product, fields,
                            {"quantity": str(refused)}, status_code=409)
 
+    back = came_from(request)
     return RedirectResponse(
-        request.url_for("items_page").include_query_params(
-            returned=product_id),
+        items_return(request, back, product_id if back is not None else None,
+                     returned=product_id),
         status_code=303,
     )
 
@@ -965,8 +1020,8 @@ def delete_photo_submit(request: Request, connection: Connection,
         return HTMLResponse("No such photo.", status_code=404)
 
     return RedirectResponse(
-        str(request.url_for("edit_product_page",
-                            product_id=photo["product_id"])
+        str(keep(request, request.url_for("edit_product_page",
+                                          product_id=photo["product_id"]))
             .include_query_params(photos="deleted")) + "#photos",
         status_code=303,
     )
@@ -1026,7 +1081,7 @@ def delete_product_submit(request: Request, connection: Connection,
             None if photo_blocker else str(refused), photo_blocker,
             status_code=409)
 
-    return RedirectResponse(request.url_for("items_page"),
+    return RedirectResponse(items_return(request, came_from(request)),
                             status_code=303)
 
 

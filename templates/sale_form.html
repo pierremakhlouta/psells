@@ -24,7 +24,7 @@
 {#- create_sale refuses it too; this says so before anything is typed. -#}
 <p class="form-error" role="alert">This item has no retail price yet, so the
   partner share is unknown. Enter the retail price or a fixed partner share on
-  <a href="{{ url_for('edit_product_page', product_id=product.id) }}">its page</a>
+  <a href="{{ keep(request, url_for('edit_product_page', product_id=product.id)) }}">its page</a>
   before selling it.</p>
 
 {% elif product.quantity_available > 0 %}
@@ -35,7 +35,7 @@
 
 {#- The partner cut shown above is the one frozen when this is submitted.
     Changing the product's partner share later does not change this sale. -#}
-<form class="product-form" action="{{ url_for('sell_product_submit', product_id=product.id) }}" method="post">
+<form class="product-form" action="{{ keep(request, url_for('sell_product_submit', product_id=product.id)) }}" method="post">
   {{ form_token() }}
   {{ field("quantity", "Quantity sold", inputmode="numeric", required=true) }}
   {{ field("sale_price", "Sale price per unit ($)", hint=("Priced at " ~ product.listed_price_cents|money ~ "." if product.listed_price_cents is not none else ""), inputmode="decimal", required=true) }}
@@ -43,7 +43,7 @@
 
   <div class="actions">
     <button type="submit">Record sale</button>
-    <a href="{{ url_for('items_page') }}">Cancel</a>
+    <a href="{{ way_back(request, product.id) }}">Cancel</a>
   </div>
 </form>
 

@@ -68,7 +68,8 @@ def test_the_name_links_to_the_item(client, db):
 
     page = client.get("/items").text
 
-    assert 'href="http://testserver/products/4/edit">Product 4</a>' in page
+    # It carries the view it is in (here the default one) to come back to.
+    assert 'href="http://testserver/products/4/edit?back=">Product 4</a>' in page
 
 
 def test_a_bare_id_goes_to_the_item(client, db):
@@ -173,9 +174,10 @@ def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
     assert rows[0][7] == psells.format_cents(drop["break_even_cents"])
     assert rows[0][9] == psells.format_cents(drop["room_cents"])
     reviewed = [f for f in forms(page) if "price-reviewed" in f["action"]]
+    # Each carries the view, to come back to it.
     assert [f["action"] for f in reviewed] == [
-        "http://testserver/products/2/price-reviewed",
-        "http://testserver/products/1/price-reviewed"]
+        "http://testserver/products/2/price-reviewed?back=view%3Dprice-drops",
+        "http://testserver/products/1/price-reviewed?back=view%3Dprice-drops"]
     assert all(f["method"] == "post" for f in reviewed)
     # The view stays when the filters are changed.
     assert '<input type="hidden" name="view" value="price-drops">' in page
@@ -209,7 +211,7 @@ def test_each_row_is_one_link_to_its_item_stretched_over_the_row(client, db):
     a_shop(db)
 
     page = client.get("/items?stock=all").text
-    links = re.findall(r'<a class="row-link" href="http://testserver/products/(\d+)/edit">',
+    links = re.findall(r'<a class="row-link" href="http://testserver/products/(\d+)/edit\?back=[^"]*">',
                        page)
 
     # 6 is Returned, shown only under stage=returned.
@@ -225,7 +227,7 @@ def test_a_button_in_a_row_sits_above_the_rows_link(client, db):
     page = client.get("/items?view=price-drops").text
 
     assert "tbody tr:has(.row-link) form { position: relative; z-index: 1; }" in page
-    assert 'href="http://testserver/products/2/edit?back=price-drops"' in page
+    assert 'href="http://testserver/products/2/edit?back=view%3Dprice-drops"' in page
 
 
 def test_the_item_page_offers_sell_and_return_while_there_is_stock(client, db):

@@ -1114,7 +1114,7 @@ def test_every_row_links_to_its_edit_page(client, db):
 
     page = client.get("/items").text
 
-    assert 'href="http://testserver/products/7/edit"' in page
+    assert 'href="http://testserver/products/7/edit?back="' in page
 
 
 def test_the_edit_form_opens_filled_with_the_product(client, db):
@@ -2930,7 +2930,7 @@ def test_a_box_with_a_problem_is_never_hidden(client, db):
 def test_reviewed_takes_an_item_off_the_price_drops_view(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
     (form,) = [f for f in forms(client.get("/items?view=price-drops").text)
-               if f["action"].endswith("/price-reviewed")]
+               if "/price-reviewed" in f["action"]]
 
     response = client.post(form["action"], data=form_data(form),
                            follow_redirects=False)
@@ -2997,34 +2997,40 @@ def test_only_a_bare_number_that_is_no_items_id_says_so(client, db, typed, says)
 def test_an_edit_opened_from_price_drops_goes_back_there(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
     page = client.get("/items?view=price-drops").text
-    assert 'href="http://testserver/products/1/edit?back=price-drops"' in page
+    assert ('href="http://testserver/products/1/edit?back=view%3Dprice-drops"'
+            in page)
 
-    form = edit_form_at(client, "/products/1/edit?back=price-drops")
-    assert form["action"].endswith("/products/1/edit?back=price-drops")
+    form = edit_form_at(client, "/products/1/edit?back=view%3Dprice-drops")
+    assert form["action"].endswith("/products/1/edit?back=view%3Dprice-drops")
     data = form_data(form)
     data["listed_price"] = "80.00"
     response = client.post(form["action"], data=data, follow_redirects=False)
 
     assert response.status_code == 303
     assert response.headers["location"] == (
-        "http://testserver/items?view=price-drops&done=saved")
+        "http://testserver/items?view=price-drops&saved=1#item-1")
     after = client.get(response.headers["location"]).text
-    assert paragraphs(after, "notice")[0][0].startswith("Saved.")
+    assert paragraphs(after, "notice")[0][0].startswith(
+        "Saved Old Boots. A new price counts as reviewing")
     assert stored(db)["listed_price_cents"] == 8000
 
 
 def test_cancel_goes_back_to_price_drops_too(client, db):
+    """The old word back=price-drops, in an address kept from before, too."""
     add_product(db, 1, quantity_received=1)
 
-    page = client.get("/products/1/edit?back=price-drops").text
+    for back in ("price-drops", "view%3Dprice-drops"):
+        page = client.get(f"/products/1/edit?back={back}").text
 
-    assert ('<a href="http://testserver/items?view=price-drops">Cancel</a>'
-            in page)
+        assert ('<a href="http://testserver/items?view=price-drops#item-1">'
+                'Cancel</a>') in page
 
 
 @pytest.mark.parametrize("back", ["", "elsewhere", "https://example.com"])
-def test_any_other_back_word_stays_on_the_item_as_any_edit_does(client, db,
-                                                                back):
+def test_any_other_back_leads_to_the_default_items_view_and_nowhere_else(
+        client, db, back):
+    """A back of no known filter is the Items page as it opens; it can never
+    name another page or site."""
     add_product(db, 1, quantity_received=1)
 
     form = edit_form_at(client, f"/products/1/edit?back={back}")
@@ -3032,7 +3038,7 @@ def test_any_other_back_word_stays_on_the_item_as_any_edit_does(client, db,
                            follow_redirects=False)
 
     assert response.headers["location"] == (
-        "http://testserver/products/1/edit?saved=yes")
+        "http://testserver/items?saved=1#item-1")
     assert "example.com" not in form["action"]
 
 

@@ -11,8 +11,8 @@
     there is a unit to sell or return. -#}
 {% if product.quantity_available > 0 %}
 <p class="item-actions">
-  <a class="button-link" href="{{ url_for('sell_product_page', product_id=product.id) }}">Sell</a>
-  <a class="button-link" href="{{ url_for('return_product_page', product_id=product.id) }}">Return</a>
+  <a class="button-link" href="{{ keep(request, url_for('sell_product_page', product_id=product.id)) }}">Sell</a>
+  <a class="button-link" href="{{ keep(request, url_for('return_product_page', product_id=product.id)) }}">Return</a>
 </p>
 {% endif %}
 <p class="lead">Arrived {{ product.arrived_on or "before PSells recorded it" }}{% if product.listed %}, listed {{ product.listed_on or "before PSells recorded it" }}{% endif %}{% if product.price_reviewed_on %}, price last reviewed {{ product.price_reviewed_on }}{% endif %}.
@@ -197,8 +197,8 @@
     {#- The saving button first, so Enter in a field saves, as before. -#}
     <button type="submit">{% if product %}Save changes{% else %}Add item{% endif %}</button>
     <button type="submit" name="generate" value="yes">Generate listing</button>
-    {#- back is a fixed word for the page the edit was opened from. -#}
-    <a href="{{ url_for('items_page').include_query_params(view='price-drops') if back == 'price-drops' else url_for('items_page') }}">Cancel</a>
+    {#- Back to the Items view the item was opened from, at its row. -#}
+    <a href="{{ way_back(request, product.id if product else none) }}">Cancel</a>
   </div>
 
   {% if preview %}
@@ -273,7 +273,7 @@
     <li>
       <a href="{{ url_for('photo_file', photo_id=photo.id) }}"><img src="{{ url_for('photo_file', photo_id=photo.id) }}" alt="Photo {{ loop.index }} of {{ product.name }}" loading="lazy"></a>
       <a href="{{ url_for('download_photo', photo_id=photo.id) }}">Download</a>
-      <a href="{{ url_for('delete_photo_page', photo_id=photo.id) }}">Delete</a>
+      <a href="{{ keep(request, url_for('delete_photo_page', photo_id=photo.id)) }}">Delete</a>
     </li>
     {% endfor %}
   </ul>
@@ -284,6 +284,6 @@
   <p class="lead"><a href="#photo-picker">Add photos</a> in the form above; they are kept when you press Save changes.</p>
 </section>
 
-<p><a href="{{ url_for('delete_product_page', product_id=product.id) }}">Delete this item</a></p>
+<p><a href="{{ keep(request, url_for('delete_product_page', product_id=product.id)) }}">Delete this item</a></p>
 {% endif %}
 {% endblock %}
