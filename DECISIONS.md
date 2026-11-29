@@ -57,6 +57,8 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [A save redirects; a refusal shows the form again](#a-save-redirects-a-refusal-shows-the-form-again)
 - [Every list is one function, served three ways](#every-list-is-one-function-served-three-ways)
 - [PSells is not an installable app](#psells-is-not-an-installable-app)
+- [One Items page replaces four lists](#one-items-page-replaces-four-lists)
+- [One vocabulary on the pages: Items, Partner share, Price](#one-vocabulary-on-the-pages-items-partner-share)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -127,6 +129,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [Each analytics figure is worked out once, in a warehouse view](#each-analytics-figure-is-worked-out-once-in-a)
 - [Margin is summed profit over summed revenue; sell-through is units sold over units received](#margin-is-summed-profit-over-summed-revenue-sell-through)
 - [The style block and its hash are checked where they meet](#the-style-block-and-its-hash-are-checked-where)
+- [A style change that spans commits keeps the running app's hash until the rebuild](#a-style-change-that-spans-commits-keeps-the-running)
 
 ### The public website
 
@@ -566,6 +569,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   are new routes with response models of their own. The pages are at
   /out-of-stock, /sales-history, /returns-history and /payments-history,
   because /sales and /payments already belonged to the API and a form.
+  *Later replaced, in part: [One Items page replaces four lists](#one-items-page-replaces-four-lists).*
 
 - <a id="an-unfixable-scan-finding-gets-a-dated-exception-for"></a>**An unfixable scan finding gets a dated exception, for the image it is in.**
   The nginx image's pcre2 had a high-severity flaw for which no nginx image
@@ -914,7 +918,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   the four stages still being worked on; sold and returned items are
   counted there and listed on the out-of-stock page, which already shows
   them.
-  *Later replaced, in part: [An item is listed when Pierre says so](#an-item-is-listed-when-pierre-says-so).*
+  *Later replaced, in part: [An item is listed when Pierre says so](#an-item-is-listed-when-pierre-says-so), and [One Items page replaces four lists](#one-items-page-replaces-four-lists).*
 
 - <a id="photos-are-files-kept-without-their-metadata"></a>**Photos are files, kept without their metadata.**
   Each item's photos are files in their own Docker volume beside the
@@ -1032,6 +1036,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   no script: a browser without :has() shows them all, and a box with a
   problem is never hidden.
   *This replaces the stages of "An item arrives before it is researched".*
+  *Later replaced, in part: [One Items page replaces four lists](#one-items-page-replaces-four-lists).*
 
 - <a id="the-agents-scan-does-not-hold-back-a-deploy"></a>**The agent's scan does not hold back a deploy.**
   On 11 November 2026 the weekly scan of Alloy v1.21.1 found a critical flaw,
@@ -1129,3 +1134,47 @@ readable; they are in its history in git, up to commit 7ecee20.
   itself need a migration. It relies on a migration only adding, so the
   old app survives it; and a test fails when a migration has no line in
   the deploy. The Mac's are still applied by hand, after a backup.
+
+- <a id="one-items-page-replaces-four-lists"></a>**One Items page replaces four lists.**
+  In stock, Pipeline, Out of stock and Price drops each showed part of the
+  same items, with a search of their own and a Go to ID box beside one. On
+  28 November 2026 they became one page, /items, with one search box and
+  filters for stage, stock, channel, category and condition, a sort, and
+  quick views with their counts. The filters are a plain GET form, so a
+  view is an address to bookmark and the page needs no script. With
+  nothing asked it lists the items in stock, as the old main list did; any
+  search or filter drops that default, which Pierre chose so that a search
+  finds a sold item. A bare ID in the search opens the item, in place of
+  the Go to ID box. Every filter is a question a psells function already
+  answered (product_stage, price_drops, waiting), gathered in
+  psells.items, so the page only formats. The old addresses redirect to
+  the matching view with a 302, not a 301, which a browser keeps for good.
+  The On Insta not on site view says why each item is not on the website
+  by psells.website_reasons, the four conditions of the sync's own query;
+  the sync's query was left alone, and a test holds the two equal on all
+  sixteen combinations and on the seed. A whole row opens its record, by a
+  link stretched over it with CSS; Sell and Return moved to the item's
+  page, and a record's Delete to its edit page, after its question. The
+  all-time totals left the list for Analytics and the API.
+
+- <a id="one-vocabulary-on-the-pages-items-partner-share"></a>**One vocabulary on the pages: Items, Partner share, Price.**
+  The pages said product, item, cut, payout and listed price for three
+  things. They now say Items, Partner share and Price; the database keeps
+  its names, since renaming columns would change the API and the warehouse
+  for no reader's benefit. psells' messages that the pages show say the
+  same, so the command line does too: Pierre chose one wording over two.
+  What an item still needs reads "retail, price", as the website's
+  "Retail $X" does. Text only the command line prints was left alone. Each
+  page leads with one short line, and its explanation is under How this
+  works; tests hold each page to one line and keep the old words off it.
+
+- <a id="a-style-change-that-spans-commits-keeps-the-running"></a>**A style change that spans commits keeps the running app's hash until the rebuild.**
+  nginx rereads its headers whenever its container starts, a restart of
+  the Mac for one, and that can come before the app is rebuilt. With only
+  the new hash, every page would show unstyled until then. So while the
+  Items work changed the style block over several commits, headers.conf
+  listed the new hash first and the real app's running one second, and
+  the test allowed one extra hash, never a keyword. At the rebuild nginx
+  was reloaded onto both first, while the old app still matched, then the
+  app was rebuilt, so no page was unstyled at any point; then the old hash
+  came out and the test went back to one.

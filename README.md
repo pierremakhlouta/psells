@@ -19,10 +19,10 @@ and change anything you like; it puts itself back every night.
 
 ## What it covers
 
-- **The business.** Products held, sales, stock returned to the supplying
-  partner and payouts to that partner, each item's partner cut from a rule
-  of its own, and a live dashboard of stock, revenue, profit and the balance
-  owed. The web pages, the terminal application and the HTTP API call the
+- **The business.** Items held, sales, stock returned to the supplying
+  partner and payments to that partner, each item's partner share from a
+  rule of its own, and live figures for stock, revenue, profit and the
+  balance owed. The web pages, the terminal application and the HTTP API call the
   same functions, so they always agree. A sale keeps its own figures, and a
   correction keeps the record as it was in a log that only grows.
 - **Running it on the Mac.** nginx, the application and PostgreSQL in
@@ -147,61 +147,76 @@ and a test fails if `seed.sql` is edited by hand.
 
 ## Using it
 
-The menu stays at the top of the window. **PSells** opens **Home**: what needs
-doing (items in progress, needing photos, ready to list), what needs a look
-(listings not selling, items with room for a price drop), the balance owed to
-the partner and the month so far. **Products**, **Sales** and **Payments**
-open their pages from drop-down menus, **Add product** is a button, and the
-gear is **Settings**. On **In stock**, the **Go to ID** box beside the search
-opens the product whose ID is typed, and only that one: write the ID on an
-item and its record is one number away.
+The menu stays at the top of the window. **PSells** opens **Home**: a search
+box, what needs doing (items in progress, needing photos, ready to list),
+what needs a look (listings not selling, items with room for a price drop),
+the balance owed to the partner and the month so far, each count opening the
+list it counts. **Items**, **Sales**, **Payments** and **Analytics** are in
+the menu, **Add item** is a button, and the gear is **Settings**. The pages
+say Items, Partner share and Price (the listed price); the database keeps
+its own names. Each page leads with one line, and the rest of what it does
+is under **How this works**.
 
 **The web pages**, behind a login:
 
-- **Inventory**, the home page: the nine dashboard figures and the products
-  with at least one unit available, with a search by name or category.
-  **Out of stock** lists the rest, each with the reason it ran out; every
-  product is on exactly one of the two.
-- **Price drops**: listed items that have sat at least `stale_listing_days`,
-  or since before PSells recorded listing dates, each with its break-even
-  price (the partner's cut) and the room between that and its listed price,
-  most room first; items with no more room than
+- **Items**: every item, in one table. With no search or filter it lists the
+  items in stock; any search or filter shows every item that matches, sold
+  and returned ones too. The search takes a name, a category or an ID: a
+  bare ID, such as `42` or `#42`, opens that item, so an ID written on a
+  shelf item is one number away. The filters are stage (In progress, Needs
+  photos, Ready to list, Listed, Sold, Returned), stock (in, out, all),
+  channel (on Instagram, on the website, on Instagram and not on the
+  website), category and condition, with a sort by newest, waiting longest
+  or price. Quick views above the table, each with its count: Needs photos,
+  Ready to list, Listed, **Price drops** and **On Insta not on site**. The
+  filters are a plain form, so every view is an address that can be
+  bookmarked. A row shows the item's stage in its own colour, what it still
+  needs, its price and partner share and how long it has waited, flagged
+  when not worth listing and, once listed for the days set as
+  `stale_listing_days` in `data/config.json`, when not selling. A click
+  anywhere on a row opens the item. The old addresses (`/`, `/pipeline`,
+  `/out-of-stock`, `/price-drops`) open the matching view.
+- **Price drops** (a view of Items): listed items that have sat at least
+  `stale_listing_days`, or since before PSells recorded listing dates, whose
+  price has room to come down above their break-even price, the partner
+  share; most room first, and items with no more room than
   `price_drop_minimum_room_cents` in `data/config.json` are left out.
   **Reviewed**, or changing an item's price, takes it off the list until it
   has gone `stale_listing_days` again without selling.
-- **Pipeline**: how many items are at each stage, each count opening its list (In
-  progress, Needs photos, Ready to list, Listed, Sold, Returned), and the
-  items still being worked on under their stage with what each still needs, the one waiting longest first, with its days at the
-  stage, flagged when not worth listing, and, once listed for the days set
-  as `stale_listing_days` in `data/config.json`, when not selling.
-- **Sales**, **Returns** and **Payments**: every record, newest first, with
-  **Edit** and **Delete** to correct one entered wrongly. A sale keeps its
-  frozen figures, and every correction is kept, as the record was, in the
-  `corrections` log.
-- **Add product** (only the category, name and quantity at first, with
-  photos if they are ready; the research and the listed price can follow
-  with **Edit**, and the new item's own page opens once it is added;
-  **Generate listing**, on Add and Edit, shows the listing what is typed
-  would make, before saving), **Record
-  payment**, and **Sell**, **Return** and **Edit**
-  from each product's row. **Edit** shows the partner payout and the profit
-  at the listed price, and an item whose profit is under the minimum in
-  `data/config.json` (`minimum_listing_profit_cents`) reads **Not worth
-  listing** there and beside its name in the inventory. **Edit** also holds the
-  item's photos: add up to ten at a time with Save changes, from a phone or a computer,
-  see them, download one or all of them as a zip, and delete one. A listed
-  item's Edit page shows its Facebook listing, and its Instagram one once
-  **Also on Instagram** is ticked, filled in from the templates in
-  **Settings** and ready to copy. Every item's Edit page links to a search
-  for it on Amazon, Best Buy, Walmart and Facebook Marketplace, for the
-  research.
+- **On Insta not on site** (a view of Items): the items on Instagram that
+  the public website does not show, each with why: not ticked, not listed,
+  no stock or no photo, the same four conditions the website sync sends by.
+- **An item's page**: **Sell** and **Return** while it has a unit left, its
+  partner share and its profit at its price, flagged **Not worth listing**
+  under the minimum in `data/config.json` (`minimum_listing_profit_cents`),
+  and its form in sections: Basics, Pricing, Where it's listed (Listed,
+  Instagram and Website together, with whether the item as saved is on the
+  website and if not why), Listing text, Private notes and Photos. Photos
+  are added up to ten at a time with Save changes, from a phone or a
+  computer, and can be seen, downloaded one by one or as a zip, and
+  deleted. A listed item's page shows its Facebook listing, and its
+  Instagram one once **Also on Instagram** is ticked, filled in from the
+  templates in **Settings** and ready to copy, and every item's page links
+  to a search for it on Amazon, Best Buy, Walmart and Facebook Marketplace.
+  Delete is at the bottom, and asks first.
+- **Add item**: the category, name and quantity, with the condition and price
+  that almost every item gets; everything else is under **More details**,
+  which opens by itself for a problem or a value in it. **Generate listing**,
+  on Add and on an item's page, shows the listing what is typed would make,
+  before saving. The new item's page opens once it is added.
+- **Sales**, **Returns** and **Payments**: every record, newest first, dated
+  like "Nov 26"; a click on a row opens it to correct a mistake, and Delete
+  is on that page, after a question. A sale keeps its frozen figures, and
+  every correction is kept, as the record was, in the `corrections` log.
+  **Record payment** is in the Payments menu.
 - **Analytics**: headline figures (revenue, profit, margin, units sold and
   units in stock), revenue and profit by month, revenue and profit so far,
   categories by profit and the most profitable products, leaving out any
   category or product that has not sold; charts drawn on the server, since
-  no page runs a script.
+  no page runs a script. The all-time totals are here and in the API's
+  `/dashboard`.
 - **Settings**: the category and condition lists (add, rename, hide, or
-  delete one no product has) and the Facebook and Instagram listing
+  delete one no item has) and the Facebook and Instagram listing
   templates.
 
 The pages call the same functions as the terminal application and the API

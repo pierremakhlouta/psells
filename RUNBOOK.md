@@ -62,6 +62,17 @@ carry a new hash; reload nginx after the rebuild, or pages lose their styles:
 docker compose exec proxy nginx -t && docker compose exec proxy nginx -s reload
 ```
 
+nginx rereads its headers whenever its container starts, a restart of the
+Mac for one, and `up --no-deps app` does not restart it. So when a style
+change spans several commits before the real app is rebuilt, keep the
+running app's hash in `nginx/snippets/headers.conf` too, second after the
+new one, and let the style test allow it. At the rebuild, in this order:
+a backup, the nginx reload above (both hashes, while the old app still
+matches the second), the app's rebuild, a look at a page; then a commit
+that removes the old hash and puts the test back to one, and a second
+reload. No page is unstyled at any point. Tried on the real stack, 28
+November 2026, for the Items page.
+
 The cluster takes nginx's files from the repository but runs the app image
 pinned in `k8s/app.yaml`, so a change to the style block also needs that pin
 moved, in a commit after it, to the images CI published for it (their
