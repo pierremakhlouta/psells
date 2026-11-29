@@ -68,78 +68,125 @@
 <form class="product-form" action="{{ action }}" method="post" enctype="multipart/form-data">
   {{ form_token() }}
   {% if product %}<input type="hidden" name="version" value="{{ values.version }}">{% endif %}
-  {{ choice("category", "Category", choices.category, "Choose a category", required=true) }}
-  {{ field("name", "Name", required=true) }}
-  {{ field("quantity_received", "Quantity received", inputmode="numeric", required=true) }}
-  {{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}
 
-  <div class="field check wide{% if errors.retail_discontinued %} has-error{% endif %}">
-    <input type="checkbox" id="retail_discontinued" name="retail_discontinued" value="yes"
-           {%- if values.retail_discontinued == "yes" %} checked{% endif %}>
-    <label for="retail_discontinued">Discontinued at retail</label>
-    {% if errors.retail_discontinued %}<p class="error">{{ errors.retail_discontinued }}</p>{% endif %}
-  </div>
+  {#- In sections, one form still: a save keeps everything together. -#}
+  <fieldset class="form-section">
+    <legend>Basics</legend>
+    {{ choice("category", "Category", choices.category, "Choose a category", required=true) }}
+    {{ field("name", "Name", required=true) }}
+    {{ field("quantity_received", "Quantity received", inputmode="numeric", required=true) }}
+    {% if product %}{{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}{% endif %}
+  </fieldset>
 
-  {#- The only-* classes hide a box that does not apply to the choice above
-      it, with style alone (base.html); every box still posts, and psells
-      ignores what does not apply. -#}
-  {{ field("retail_price", "Retail price ($)", hint="Blank until researched.", inputmode="decimal", only="only-retail") }}
-  {{ field("marketplace_price", "Marketplace price ($)", hint="What it sells for on Facebook Marketplace, on average.", inputmode="decimal") }}
-
-  <div class="field{% if errors.partner_share_mode %} has-error{% endif %}">
-    <label for="partner_share_mode">Partner share</label>
-    <select id="partner_share_mode" name="partner_share_mode">
-      {% for mode, label in [("default", "Default rate"),
-                             ("custom_percent", "Custom percentage"),
-                             ("custom_amount", "Fixed amount per unit")] %}
-      <option value="{{ mode }}"{% if values.partner_share_mode == mode %} selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <small>A product discontinued at retail takes a fixed amount.</small>
-    {% if errors.partner_share_mode %}<p class="error">{{ errors.partner_share_mode }}</p>{% endif %}
-  </div>
-
-  {{ field("partner_share_percent", "Partner percentage (%)", inputmode="decimal", only="only-percent") }}
-  {{ field("partner_share_amount", "Partner amount per unit ($)", inputmode="decimal", only="only-amount") }}
-  {{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}
-
-  <div class="field check wide{% if errors.on_instagram %} has-error{% endif %}">
-    <input type="checkbox" id="on_instagram" name="on_instagram" value="yes"
-           {%- if values.on_instagram == "yes" %} checked{% endif %}>
-    <label for="on_instagram">Also on Instagram</label>
-    {% if errors.on_instagram %}<p class="error">{{ errors.on_instagram }}</p>{% endif %}
-  </div>
-  <div class="field check wide{% if errors.on_website %} has-error{% endif %}">
-    <input type="checkbox" id="on_website" name="on_website" value="yes"
-           {%- if values.on_website == "yes" %} checked{% endif %}>
-    <label for="on_website">Show on website</label>
-    {% if errors.on_website %}<p class="error">{{ errors.on_website }}</p>{% endif %}
-  </div>
-  {% if not product and errors.listed %}
-  {#- The add form has no tick; this is a post that sent one anyway. -#}
-  <p class="error wide">{{ errors.listed }}</p>
+  {#- On Add, everything an arriving item can do without stays folded under
+      More details: open when anything in it was refused or filled in, so a
+      problem is never hidden. -#}
+  {% if not product %}
+  <details class="more"{% if more_open %} open{% endif %}>
+    <summary>More details</summary>
+  <fieldset class="form-section">
+    <legend>Condition</legend>
+    {{ choice("condition", "Condition", choices.condition, "Not chosen yet") }}
+  </fieldset>
   {% endif %}
-  {% if product %}
-  {#- Edit only: a new item has no photos yet, so it is listed from here. -#}
-  <div class="field check wide{% if errors.listed %} has-error{% endif %}">
-    <input type="checkbox" id="listed" name="listed" value="yes"
-           {%- if values.listed == "yes" %} checked{% endif %}>
-    <label for="listed">Listed (posted on Marketplace)</label>
-    {% if errors.listed %}<p class="error">{{ errors.listed }}</p>{% endif %}
-  </div>
-  {% endif %}
-  {{ field("details", "Details for the listing", hint="What a listing says beyond the template: accessories, marks, sizes.", wide=true) }}
-  {{ field("notes", "Notes", hint="For yourselves; never in a listing.", wide=true) }}
+
+  <fieldset class="form-section">
+    <legend>Pricing</legend>
+    <div class="field check wide{% if errors.retail_discontinued %} has-error{% endif %}">
+      <input type="checkbox" id="retail_discontinued" name="retail_discontinued" value="yes"
+             {%- if values.retail_discontinued == "yes" %} checked{% endif %}>
+      <label for="retail_discontinued">Discontinued at retail</label>
+      {% if errors.retail_discontinued %}<p class="error">{{ errors.retail_discontinued }}</p>{% endif %}
+    </div>
+
+    {#- The only-* classes hide a box that does not apply to the choice above
+        it, with style alone (base.html); every box still posts, and psells
+        ignores what does not apply. -#}
+    {{ field("retail_price", "Retail price ($)", hint="Blank until researched.", inputmode="decimal", only="only-retail") }}
+    {{ field("marketplace_price", "Marketplace price ($)", hint="What it sells for on Facebook Marketplace, on average.", inputmode="decimal") }}
+
+    <div class="field{% if errors.partner_share_mode %} has-error{% endif %}">
+      <label for="partner_share_mode">Partner share</label>
+      <select id="partner_share_mode" name="partner_share_mode">
+        {% for mode, label in [("default", "Default rate"),
+                               ("custom_percent", "Custom percentage"),
+                               ("custom_amount", "Fixed amount per unit")] %}
+        <option value="{{ mode }}"{% if values.partner_share_mode == mode %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <small>A product discontinued at retail takes a fixed amount.</small>
+      {% if errors.partner_share_mode %}<p class="error">{{ errors.partner_share_mode }}</p>{% endif %}
+    </div>
+
+    {{ field("partner_share_percent", "Partner percentage (%)", inputmode="decimal", only="only-percent") }}
+    {{ field("partner_share_amount", "Partner amount per unit ($)", inputmode="decimal", only="only-amount") }}
+    {{ field("listed_price", "Listed price ($)", hint="The price it will be posted at.", inputmode="decimal") }}
+  </fieldset>
+
+  <fieldset class="form-section">
+    <legend>Where it's listed</legend>
+    {% if product %}
+    {#- Edit only: a new item has no photos yet, so it is listed from here. -#}
+    <div class="field check wide{% if errors.listed %} has-error{% endif %}">
+      <input type="checkbox" id="listed" name="listed" value="yes"
+             {%- if values.listed == "yes" %} checked{% endif %}>
+      <label for="listed">Listed (posted on Marketplace)</label>
+      {% if errors.listed %}<p class="error">{{ errors.listed }}</p>{% endif %}
+    </div>
+    {% elif errors.listed %}
+    {#- The add form has no tick; this is a post that sent one anyway. -#}
+    <p class="error wide">{{ errors.listed }}</p>
+    {% endif %}
+    <div class="field check wide{% if errors.on_instagram %} has-error{% endif %}">
+      <input type="checkbox" id="on_instagram" name="on_instagram" value="yes"
+             {%- if values.on_instagram == "yes" %} checked{% endif %}>
+      <label for="on_instagram">Also on Instagram</label>
+      {% if errors.on_instagram %}<p class="error">{{ errors.on_instagram }}</p>{% endif %}
+    </div>
+    <div class="field check wide{% if errors.on_website %} has-error{% endif %}">
+      <input type="checkbox" id="on_website" name="on_website" value="yes"
+             {%- if values.on_website == "yes" %} checked{% endif %}>
+      <label for="on_website">Show on website</label>
+      {% if errors.on_website %}<p class="error">{{ errors.on_website }}</p>{% endif %}
+    </div>
+    {#- website_reasons is psells.website_reasons for the item as saved, the
+        same four conditions the sync sends by. -#}
+    {% if website_reasons is not none %}
+    <p class="website-status wide" role="status">
+      {%- if website_reasons %}As saved, not on the website: {% for reason in website_reasons %}{{ reason }}{% if not loop.last %}, {% endif %}{% endfor %}.
+      {%- else %}As saved, on the website.{% endif -%}
+    </p>
+    {% else %}
+    <p class="website-status wide">A new item shows on the website once it is listed, has a photo and is ticked.</p>
+    {% endif %}
+  </fieldset>
+
+  <fieldset class="form-section">
+    <legend>Listing text</legend>
+    {{ field("details", "Details for the listing", hint="What a listing says beyond the template: accessories, marks, sizes.", wide=true) }}
+  </fieldset>
+
+  <fieldset class="form-section">
+    <legend>Private notes</legend>
+    {{ field("notes", "Notes", hint="For yourselves; never in a listing.", wide=true) }}
+  </fieldset>
+
   {#- Photos with the item's fields, kept with them or not at all. A browser
       never refills a file input, so after a refusal they are chosen again.
       accept names JPEG and PNG, which is also what makes an iPhone convert a
       HEIC photo before sending it. -#}
-  <div class="field wide{% if photo_problem %} has-error{% endif %}">
-    <label for="photo-picker">{% if product %}Add photos{% else %}Photos{% endif %}</label>
-    <input type="file" id="photo-picker" name="photos" accept="image/jpeg,image/png" multiple>
-    <small>Optional. JPEG or PNG, up to {{ photo_limits.count }} at a time, {{ photo_limits.megabytes }} MB each, kept at 1600 pixels on the long side without their location.{% if product %} Added when you press Save changes.{% endif %}</small>
-    {% if photo_problem %}<p class="error">{{ photo_problem }} {% if product %}Nothing was saved{% else %}Nothing was added{% endif %}; choose the photos again.</p>{% endif %}
-  </div>
+  <fieldset class="form-section">
+    <legend>Photos</legend>
+    <div class="field wide{% if photo_problem %} has-error{% endif %}">
+      <label for="photo-picker">{% if product %}Add photos{% else %}Photos{% endif %}</label>
+      <input type="file" id="photo-picker" name="photos" accept="image/jpeg,image/png" multiple>
+      <small>Optional. JPEG or PNG, up to {{ photo_limits.count }} at a time, {{ photo_limits.megabytes }} MB each, kept at 1600 pixels on the long side without their location.{% if product %} Added when you press Save changes.{% endif %}</small>
+      {% if photo_problem %}<p class="error">{{ photo_problem }} {% if product %}Nothing was saved{% else %}Nothing was added{% endif %}; choose the photos again.</p>{% endif %}
+    </div>
+  </fieldset>
+  {% if not product %}
+  </details>
+  {% endif %}
 
   <div class="actions">
     {#- The saving button first, so Enter in a field saves, as before. -#}

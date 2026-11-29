@@ -401,6 +401,20 @@ class ProductForm(BaseModel):
 
 BLANK_PRODUCT = ProductForm(partner_share_mode="default").model_dump()
 
+# What an arriving item needs; the Add form keeps the rest under More details.
+ADD_REQUIRED = ("category", "name", "quantity_received")
+
+
+def more_details_open(values, problems, photo_problem):
+    """Whether the Add form's More details starts open: when anything under
+    it was refused, or holds something other than the blank form's value,
+    as after a refusal or Generate listing. A problem is never hidden."""
+    hidden = [key for key in BLANK_PRODUCT if key not in ADD_REQUIRED]
+    return (bool(photo_problem)
+            or any(key in problems for key in hidden)
+            or any((values.get(key) or "") != (BLANK_PRODUCT[key] or "")
+                   for key in hidden if key != "version"))
+
 
 # The pages an edit can return to instead of the inventory, by a fixed word in
 # the address (?back=price-drops), so the address can only choose among
@@ -440,6 +454,8 @@ def product_form(request, connection, values, problems, status_code=200,
     chosen by fixed words in the address after a save or a photo change.
     """
     back = came_from(request)
+    stored_photos = ([] if product is None
+                     else photos.product_photos(connection, product["id"]))
     if product is None:
         action = request.url_for("add_product_submit")
     else:
@@ -460,8 +476,12 @@ def product_form(request, connection, values, problems, status_code=200,
          else psells.research_links(product),
          "listings": {} if product is None
          else psells.listings(connection, product),
-         "photos": [] if product is None
-         else photos.product_photos(connection, product["id"]),
+         "photos": stored_photos,
+         # As saved, not as typed: the sync sends what is stored.
+         "website_reasons": None if product is None
+         else psells.website_reasons(product, bool(stored_photos)),
+         "more_open": product is None
+         and more_details_open(values, problems, photo_problem),
          "photo_problem": photo_problem,
          "photos_dropped": photos_dropped,
          "saved": product is not None
