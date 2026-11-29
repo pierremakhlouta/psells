@@ -69,6 +69,9 @@
 <p class="notice" role="status">Marked reviewed: off the list until it has
   gone as long again without selling.</p>
 {% endif %}
+{% if put_on_website %}
+<p class="notice" role="status">{{ put_on_website.name }} is ticked for the website.{% if syncs %} The sync sends it within about 30 seconds.{% endif %}</p>
+{% endif %}
 {% if saved %}
 <p class="notice" role="status">Saved {{ saved.name }}.{% if price_drops %} A new
   price counts as reviewing the item, so it is off the list until it has gone
@@ -130,7 +133,7 @@
       <th class="num">Price</th>
       <th class="num">Partner share</th>
       <th class="num">Waiting</th>
-      {% if website_reasons_shown %}<th>Not on website</th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
+      {% if website_reasons_shown %}<th>Not on website</th><th><span class="visually-hidden">Actions</span></th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
       {% if price_drops %}
       <th class="num">Room</th>
       <th><span class="visually-hidden">Actions</span></th>
@@ -152,6 +155,14 @@
       <td class="num">{% if row.out_of_stock %}{% elif row.waiting.days is none %}Unknown{% elif row.waiting.days == 1 %}1 day{% else %}{{ row.waiting.days }} days{% endif %}</td>
       {% if website_reasons_shown %}
       <td>{% for reason in row.website_reasons %}<span class="tag small">{{ reason }}</span> {% endfor %}</td>
+      <td class="row-actions">
+        {%- if row.can_put_on_website %}
+        <form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
+          {{ form_token() }}
+          <button type="submit">Put on website</button>
+        </form>
+        {%- endif %}
+      </td>
       {% elif not price_drops %}
       <td>{% for need in row.still_needs %}<span class="tag small">{{ need }}</span> {% endfor %}</td>
       {% endif %}
@@ -167,7 +178,7 @@
     </tr>
     {% else %}
     <tr>
-      <td colspan="{{ 11 if price_drops else 10 }}" class="empty">
+      <td colspan="{{ 11 if price_drops or website_reasons_shown else 10 }}" class="empty">
         {%- if price_drops and not filters.q %}Nothing has sat long enough with room to come down.{% elif defaulted %}No items in stock.{% else %}No items match.{% endif -%}
       </td>
     </tr>

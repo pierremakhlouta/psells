@@ -102,6 +102,22 @@ async def parsed_form(request: Request):
         await form.close()
 
 
+@router.post("/products/{product_id:int}/website", response_class=HTMLResponse)
+def put_on_website_submit(request: Request, connection: Connection,
+                          product_id: int):
+    """Tick Show on website for an item, from the On Insta not on site view,
+    and go back to that view, saying so."""
+    if not psells.put_on_website(connection, product_id):
+        return not_found(request, product_id)
+
+    return RedirectResponse(
+        items_return(request,
+                     came_from(request) or "channel=instagram-not-website",
+                     website=product_id),
+        status_code=303,
+    )
+
+
 # The pages the Items page replaced ------------------------------------------------
 #
 # Each old address sends the browser to the Items view that shows the same
@@ -232,7 +248,8 @@ def items_page(request: Request, connection: Connection, q: str = "",
                stage: str = "", stock: str = "", channel: str = "",
                category: str = "", condition: str = "", view: str = "",
                sort: str = "", sold: str = "", returned: str = "",
-               paid: str = "", done: str = "", saved: str = ""):
+               paid: str = "", done: str = "", saved: str = "",
+               website: str = ""):
     """Every item, searched and filtered: the one list that replaces In
     stock, Pipeline, Out of stock and Price drops.
 
@@ -266,6 +283,7 @@ def items_page(request: Request, connection: Connection, q: str = "",
 
     sold_item, returned_item = named(sold), named(returned)
     saved_item = named(saved)
+    ticked_item = named(website)
     gone = next((item for item in (sold_item, returned_item)
                  if item is not None and not item["quantity_available"] > 0),
                 None)
@@ -296,6 +314,9 @@ def items_page(request: Request, connection: Connection, q: str = "",
                       if str(payment["id"]) == paid), None) if paid else None,
         "reviewed": done == "reviewed",
         "saved": saved_item,
+        "put_on_website": ticked_item,
+        # The demo never syncs, so its notice says nothing about a sync.
+        "syncs": not is_demo(),
         # This view, for each row's link to carry, so the item comes back here.
         "back_query": item_view(urllib.parse.urlencode(
             {key: value for key, value in filters.items() if value})),

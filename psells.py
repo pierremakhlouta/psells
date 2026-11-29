@@ -804,6 +804,18 @@ def mark_price_reviewed(connection, product_id):
             (product_id,)).rowcount == 1
 
 
+def put_on_website(connection, product_id):
+    """Tick Show on website for one item, as its form's tick does, from the
+    Items page's On Insta not on site view. A save like any other: it raises
+    the version, so a form open elsewhere is told the item changed. The sync
+    sends it on its next look, if the item is listed, in stock and
+    photographed. Returns False for an id that does not exist."""
+    with connection.transaction():
+        return connection.execute(
+            "UPDATE products SET on_website = true, version = version + 1 "
+            "WHERE id = %s", (product_id,)).rowcount == 1
+
+
 def price_drops(connection):
     """The listed items a price could come down on, most room first.
 
@@ -1128,8 +1140,9 @@ def items(connection, **asked):
     unless a sort was asked for.
 
     Each row: product, stage, figures (listing_figures), waiting, still_needs,
-    website_reasons, out_of_stock (out_of_stock_reason, or None in stock),
-    and drop (its price_drops entry, or None). chips counts what each quick
+    website_reasons, can_put_on_website (its only reason is "not ticked"),
+    out_of_stock (out_of_stock_reason, or None in stock), and drop (its
+    price_drops entry, or None). chips counts what each quick
     view would show, over every item.
     """
     filters = item_filters(**asked)
@@ -1157,6 +1170,9 @@ def items(connection, **asked):
             "waiting": waiting(product, on),
             "still_needs": still_needs(stage, product),
             "website_reasons": website_reasons(product, has_photo),
+            # Off the website only for want of the tick: one press puts it on.
+            "can_put_on_website": website_reasons(product, has_photo)
+            == ["not ticked"],
             "out_of_stock": (None if product["quantity_available"] > 0
                              else out_of_stock_reason(product)),
             "drop": drops.get(product["id"]),
