@@ -353,6 +353,34 @@ needs sudo: without it, it says "No entries".
   (`analytics/create-etl-role.sh` for the ETL's; the app needs recreating
   only for the reader's.) Tried on the sample stack, 9 October 2026: the old
   password refused, the new one reading the views.
+- **The database's owner or the warehouse's** (`POSTGRES_PASSWORD`,
+  `PSELLS_WAREHOUSE_PASSWORD`): a role's password lives in its database,
+  and the image reads the variable only when the volume is first made, so
+  changing `.env` alone changes nothing but what the clients send. After a
+  backup, change the line in `.env`, recreate the container so it holds the
+  new value, and set the role's password from inside it with `\getenv`, so
+  the value is on no command line and never printed. Done between two
+  analytics runs (they start on the hour), nothing uses the new `.env`
+  before the role has it. The warehouse's, then a rebuild to prove it:
+
+  ```
+  docker compose -f compose.yaml -f compose.analytics.yaml up -d --wait warehouse && printf '%s\n' '\getenv pw POSTGRES_PASSWORD' "ALTER ROLE psells_warehouse PASSWORD :'pw';" | docker compose -f compose.yaml -f compose.analytics.yaml exec -T warehouse psql -q -v ON_ERROR_STOP=1 -U psells_warehouse -d psells_warehouse && ./refresh-analytics.sh
+  ```
+
+  The owner's, then the app recreated with its new address. The database
+  restarts for a few seconds and its volume stays; the website sync logs one
+  failed cycle and reconnects:
+
+  ```
+  docker compose up -d --wait db && printf '%s\n' '\getenv u POSTGRES_USER' '\getenv pw POSTGRES_PASSWORD' "ALTER ROLE :\"u\" PASSWORD :'pw';" | docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' && docker compose up -d --wait --no-deps app
+  ```
+
+  The backup and the role scripts reach the database over its socket, with
+  no password, and need nothing. Tried on the real stack, 28 November 2026,
+  with all four of these roles' passwords: a short hash of each stored
+  password and container value differed afterwards, the app logged in to
+  both databases, and the analytics refresh, a backup and the website sync
+  all went through.
 - **The demonstration's**: change the parameter under `/psells/postgres` in
   Parameter Store, then deploy; the deploy writes `.env` and the roles again.
 - **The login**: `set_password.py`, above.
