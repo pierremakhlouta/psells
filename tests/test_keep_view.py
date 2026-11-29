@@ -194,7 +194,8 @@ def test_a_photo_deleted_keeps_the_view_on_the_items_page(client, db, photo_dir)
 def test_reviewed_goes_back_to_the_same_price_drops_view(client, db):
     a_shop_with_drops(db)
     view = "view=price-drops&category=Shoes&sort=price"
-    form = posting_form(client.get("/items?" + view).text, "/products/2/")
+    form = [f for f in forms(client.get("/items?" + view).text)
+            if "/products/2/price-reviewed" in f["action"]][0]
 
     response = client.post(form["action"], data=form_data(form),
                            follow_redirects=False)

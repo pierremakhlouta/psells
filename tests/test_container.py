@@ -740,11 +740,19 @@ def test_the_style_hash_matches_the_style_block_pages_are_served_with(client):
     digest = base64.b64encode(
         hashlib.sha256(blocks[0].encode()).digest()).decode()
 
+    hashes = csp()["style-src"].split()
+
     # One block, so one hash covers every page; a second would need its own.
     assert len(blocks) == 1
-    assert csp()["style-src"] == f"'sha256-{digest}'", (
-        "templates/base.html changed its <style> block: put this hash in "
-        f"nginx/snippets/headers.conf: sha256-{digest}")
+    # The served block's hash first. At most one more, while a style change
+    # waits for the real stack's app to be rebuilt: that app's running
+    # block, so a restart of nginx alone never leaves its pages unstyled
+    # (RUNBOOK, "After changing the code"). Each is a hash, never a keyword.
+    assert hashes[0] == f"'sha256-{digest}'", (
+        "templates/base.html changed its <style> block: put this hash first "
+        f"in nginx/snippets/headers.conf: sha256-{digest}")
+    assert len(hashes) <= 2
+    assert all(re.fullmatch(r"'sha256-[A-Za-z0-9+/]{43}='", h) for h in hashes)
     # And nothing on any page that the policy would refuse.
     assert "<script" not in page
     assert " style=" not in page

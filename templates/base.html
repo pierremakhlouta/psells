@@ -223,6 +223,15 @@
       table.items th { top: 0; }
     }
 
+    /* A row's button (Reviewed, Put on website) is in the Items table twice:
+       in its last column on a wide screen, and under the name where the
+       table scrolls sideways, so it is in reach without scrolling. */
+    .items .narrow-only { display: none; }
+    @media (max-width: 1100px) {
+      .items .narrow-only { display: block; margin-top: 0.35rem; }
+      .items .wide-only { display: none; }
+    }
+
     .empty { padding: 2rem; text-align: center; color: #656d76; }
 
     .dashboard {

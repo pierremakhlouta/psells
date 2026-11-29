@@ -30,6 +30,24 @@
 </label>
 {% endmacro %}
 
+{#- A row's button, if it has one: Reviewed in the Price drops view, Put on
+    website for an item off the site only for want of its tick. Placed
+    twice, under the name for narrow screens and in the last column for
+    wide ones; CSS shows one (base.html). -#}
+{% macro row_button(row, product) %}
+{%- if price_drops %}
+<form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
+  {{ form_token() }}
+  <button type="submit">Reviewed</button>
+</form>
+{%- elif website_reasons_shown and row.can_put_on_website %}
+<form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
+  {{ form_token() }}
+  <button type="submit">Put on website</button>
+</form>
+{%- endif %}
+{%- endmacro %}
+
 {% block content %}
 <h1>Items</h1>
 <p class="lead">{% if defaulted %}Items in stock. Search or filter to see the rest.{% else %}Items matching your search and filters.{% endif %}</p>
@@ -133,10 +151,10 @@
       <th class="num">Price</th>
       <th class="num">Partner share</th>
       <th class="num">Waiting</th>
-      {% if website_reasons_shown %}<th>Not on website</th><th><span class="visually-hidden">Actions</span></th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
+      {% if website_reasons_shown %}<th>Not on website</th><th class="wide-only"><span class="visually-hidden">Actions</span></th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
       {% if price_drops %}
       <th class="num">Room</th>
-      <th><span class="visually-hidden">Actions</span></th>
+      <th class="wide-only"><span class="visually-hidden">Actions</span></th>
       {% endif %}
     </tr>
   </thead>
@@ -145,7 +163,8 @@
     {% set product = row.product %}
     <tr id="item-{{ product.id }}">
       <td class="num">{{ product.id }}</td>
-      <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}</td>
+      <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}
+        {%- if price_drops or (website_reasons_shown and row.can_put_on_website) %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not yet" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
@@ -155,25 +174,13 @@
       <td class="num">{% if row.out_of_stock %}{% elif row.waiting.days is none %}Unknown{% elif row.waiting.days == 1 %}1 day{% else %}{{ row.waiting.days }} days{% endif %}</td>
       {% if website_reasons_shown %}
       <td>{% for reason in row.website_reasons %}<span class="tag small">{{ reason }}</span> {% endfor %}</td>
-      <td class="row-actions">
-        {%- if row.can_put_on_website %}
-        <form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
-          {{ form_token() }}
-          <button type="submit">Put on website</button>
-        </form>
-        {%- endif %}
-      </td>
+      <td class="row-actions wide-only">{{ row_button(row, product) }}</td>
       {% elif not price_drops %}
       <td>{% for need in row.still_needs %}<span class="tag small">{{ need }}</span> {% endfor %}</td>
       {% endif %}
       {% if price_drops %}
       <td class="num">{{ row.drop.room_cents|money }}</td>
-      <td class="row-actions">
-        <form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
-          {{ form_token() }}
-          <button type="submit">Reviewed</button>
-        </form>
-      </td>
+      <td class="row-actions wide-only">{{ row_button(row, product) }}</td>
       {% endif %}
     </tr>
     {% else %}

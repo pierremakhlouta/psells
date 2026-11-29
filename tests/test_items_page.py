@@ -5,7 +5,7 @@ from datetime import date
 
 import psells
 from helpers import add_product, add_return, add_sale, forms, paragraphs, table_rows
-from test_items import a_shop, a_shop_with_drops
+from test_items import a_shop, a_shop_with_drops, add_photo
 
 
 def ids(page):
@@ -174,9 +174,12 @@ def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
     assert rows[0][7] == psells.format_cents(drop["break_even_cents"])
     assert rows[0][9] == psells.format_cents(drop["room_cents"])
     reviewed = [f for f in forms(page) if "price-reviewed" in f["action"]]
-    # Each carries the view, to come back to it.
+    # Each carries the view, to come back to it, and is there twice: under
+    # the name for narrow screens and in the last column for wide ones.
     assert [f["action"] for f in reviewed] == [
         "http://testserver/products/2/price-reviewed?back=view%3Dprice-drops",
+        "http://testserver/products/2/price-reviewed?back=view%3Dprice-drops",
+        "http://testserver/products/1/price-reviewed?back=view%3Dprice-drops",
         "http://testserver/products/1/price-reviewed?back=view%3Dprice-drops"]
     assert all(f["method"] == "post" for f in reviewed)
     # The view stays when the filters are changed.
@@ -331,3 +334,52 @@ def test_newest_asked_for_by_name_is_the_default_list(client, db):
     assert ids(client.get("/items?sort=newest").text) == ids(
         client.get("/items").text)
     assert "Clear</a>" not in client.get("/items?sort=newest").text
+
+
+# Row buttons on narrow screens ----------------------------------------------------
+#
+# Below 1100 pixels the Items table scrolls inside itself, so a button in its
+# last column is out of reach without a sideways scroll. Each row's button
+# is there twice: under the name, shown on narrow screens, and in the last
+# column, shown on wide ones; CSS shows one. No script.
+
+def row_button_places(page, action_part):
+    """For each form whose action has action_part: 'name' when it sits in the
+    name cell's narrow-only block, 'column' when in the wide-only cell."""
+    places = []
+    for cell in re.findall(r"<td[^>]*>.*?</td>", page, re.S):
+        if action_part not in cell:
+            continue
+        if 'class="row-buttons narrow-only"' in cell:
+            places.append("name")
+        elif 'class="row-actions wide-only"' in cell:
+            places.append("column")
+    return places
+
+
+def test_reviewed_is_under_the_name_and_in_the_last_column(client, db):
+    a_shop_with_drops(db)
+
+    page = client.get("/items?view=price-drops").text
+
+    assert row_button_places(page, "/price-reviewed") == [
+        "name", "column", "name", "column"]
+    assert '<th class="wide-only"><span class="visually-hidden">Actions</span></th>' in page
+
+
+def test_put_on_website_is_under_the_name_and_in_the_last_column(client, db):
+    add_product(db, 1, 1, on_instagram=True)
+    add_photo(db, 1)
+
+    page = client.get("/items?channel=instagram-not-website").text
+
+    assert row_button_places(page, "/website") == ["name", "column"]
+
+
+def test_css_shows_one_of_the_two_by_the_width(client):
+    page = client.get("/items").text
+
+    assert ".items .narrow-only { display: none; }" in page
+    assert re.search(r"@media \(max-width: 1100px\) \{[^@]*"
+                     r"\.items \.narrow-only \{ display: block;[^}]*\}\s*"
+                     r"\.items \.wide-only \{ display: none; \}", page)

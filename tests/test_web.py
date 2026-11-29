@@ -2613,8 +2613,9 @@ def test_the_price_drops_view_shows_what_price_drops_finds(client, db):
     assert page.status_code == 200
     assert "<th class=\"num\">Room</th>" in page.text
     assert table_rows(page.text) == [
-        ["1", "Old Boots", "Shoes", "Brand new", "Listed", "1", "$90.00",
-         "$40.00", "Unknown", "$50.00", "Reviewed"]]
+        # Reviewed under the name too, shown there on narrow screens.
+        ["1", "Old Boots Reviewed", "Shoes", "Brand new", "Listed", "1",
+         "$90.00", "$40.00", "Unknown", "$50.00", "Reviewed"]]
     assert [psells.format_cents(d["room_cents"])
             for d in psells.price_drops(db)] == ["$50.00"]
 
@@ -2929,8 +2930,8 @@ def test_a_box_with_a_problem_is_never_hidden(client, db):
 
 def test_reviewed_takes_an_item_off_the_price_drops_view(client, db):
     add_product(db, 1, quantity_received=1, name="Old Boots")
-    (form,) = [f for f in forms(client.get("/items?view=price-drops").text)
-               if "/price-reviewed" in f["action"]]
+    form = [f for f in forms(client.get("/items?view=price-drops").text)
+            if "/price-reviewed" in f["action"]][0]
 
     response = client.post(form["action"], data=form_data(form),
                            follow_redirects=False)

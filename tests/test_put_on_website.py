@@ -26,7 +26,11 @@ def a_shop(db):
 
 
 def buttons(page):
-    return [f for f in forms(page) if "/website" in f["action"]]
+    """The Put on website forms, one per item: each is in the page twice,
+    under the name for narrow screens and in the last column for wide ones."""
+    found = [f for f in forms(page) if "/website" in f["action"]]
+    return [f for i, f in enumerate(found)
+            if f["action"] not in [g["action"] for g in found[:i]]]
 
 
 def test_put_on_website_ticks_the_item_and_raises_its_version(db):
