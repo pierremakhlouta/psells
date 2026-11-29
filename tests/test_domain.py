@@ -2518,3 +2518,14 @@ def test_pricing_an_item_not_yet_listed_is_no_review(db, partner_rate):
     psells.update_product(db, 1, **new_product(listed_price_cents=9000))
 
     assert view_row(db)["price_reviewed_on"] is None
+
+
+def test_no_test_can_read_the_real_config():
+    """conftest's no_real_config points every test, and every script a test
+    starts, at a config file that does not exist."""
+    real = os.path.join(psells.PROJECT_DIR, "data", "config.json")
+
+    assert psells.CONFIG_FILE != real
+    assert os.environ["PSELLS_CONFIG"] == psells.CONFIG_FILE
+    with pytest.raises(FileNotFoundError):
+        psells.load_config()

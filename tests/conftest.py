@@ -48,6 +48,24 @@ def offsite_leftovers(tmp_path):
         os.environ["PSELLS_OFFSITE_LEFTOVERS"] = before
 
 
+@pytest.fixture(autouse=True)
+def no_real_config(monkeypatch, tmp_path):
+    """Point the config file at one that does not exist, for every test and
+    every script a test starts, so no test can read the real
+    data/config.json and its business figures.
+
+    A test that needs a figure pins it with partner_rate and the fixtures
+    below it, or sets CONFIG_FILE to a file of its own; the seed's tests use
+    the sample configuration. Without this, a test that forgot a pin read
+    the Mac's real file and passed there, and failed only on CI, which has
+    none (28 November 2026). Now it fails everywhere, at once.
+    """
+    missing = str(tmp_path / "no-config-in-tests.json")
+    monkeypatch.setattr(psells, "CONFIG_FILE", missing)
+    monkeypatch.setenv("PSELLS_CONFIG", missing)
+    return missing
+
+
 @pytest.fixture(scope="session", autouse=True)
 def postgres_schema():
     """Build the PostgreSQL schema once, before the first test runs.
