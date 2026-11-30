@@ -136,12 +136,12 @@ def test_profit_so_far_is_a_line_beside_revenue_so_far(client, built):
     _, html = page(client)
     months = warehouse.sales_by_month(built)
 
-    assert html.index("Revenue so far") < html.index("Profit so far")
+    assert html.index("Revenue to date") < html.index("Profit to date")
     for month in months:
         label = month["month"].strftime("%b %Y")
         assert (f"<title>{label}: "
                 f"{psells.format_cents(month['cumulative_profit_cents'])} "
-                "profit so far</title>") in html
+                "profit to date</title>") in html
 
 
 def test_the_page_runs_no_script_and_needs_no_style_attribute(client, built):

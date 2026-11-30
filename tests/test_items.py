@@ -75,7 +75,7 @@ def test_an_item_meeting_all_four_conditions_has_no_reason():
 
 
 @pytest.mark.parametrize("overrides, has_photo, reason", [
-    ({"on_website": False}, True, "not ticked"),
+    ({"on_website": False}, True, "not selected"),
     ({"listed": False}, True, "not listed"),
     ({"quantity_available": 0}, True, "no stock"),
     ({}, False, "no photo"),
@@ -88,7 +88,7 @@ def test_each_condition_alone_gives_its_own_reason(overrides, has_photo,
 def test_every_reason_that_applies_is_given_in_a_fixed_order():
     assert psells.website_reasons(
         a_row(on_website=False, listed=False, quantity_available=0),
-        has_photo=False) == ["not ticked", "not listed", "no stock", "no photo"]
+        has_photo=False) == ["not selected", "not listed", "no stock", "no photo"]
 
 
 def test_on_the_website_means_what_the_sync_sends_for_every_combination(
@@ -258,7 +258,7 @@ def test_on_instagram_not_on_website_carries_the_reasons(db, config):
 
     [row] = psells.items(db, channel="instagram-not-website")["rows"]
 
-    assert row["website_reasons"] == ["not ticked", "not listed", "no photo"]
+    assert row["website_reasons"] == ["not selected", "not listed", "no photo"]
 
 
 def test_category_and_condition_match_exactly(db, config):

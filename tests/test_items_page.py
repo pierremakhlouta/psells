@@ -49,7 +49,7 @@ def test_each_row_shows_its_figures(client, db):
     assert rows["5"][8] == ""
     assert rows["2"][4] == "Needs photos"
     assert rows["2"][9] == "photos"
-    assert rows["1"][3] == "Not yet"
+    assert rows["1"][3] == "Not set"
     assert rows["1"][9] == "condition retail price"
 
 
@@ -139,7 +139,7 @@ def test_the_chips_count_and_link_each_quick_view(client, db):
         ("stage=ready", "Ready to list", chips["ready"]),
         ("stage=listed", "Listed", chips["listed"]),
         ("view=price-drops", "Price drops", chips["price-drops"]),
-        ("channel=instagram-not-website", "On Insta not on site",
+        ("channel=instagram-not-website", "On Instagram, not website",
          chips["instagram-not-website"]),
     ]
 
@@ -158,7 +158,7 @@ def test_on_instagram_not_on_website_shows_why(client, db):
     page = client.get("/items?channel=instagram-not-website").text
 
     assert "<th>Not on website</th>" in page
-    assert table_rows(page)[0][9] == "not ticked not listed no photo"
+    assert table_rows(page)[0][9] == "not selected not listed no photo"
 
 
 def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
@@ -323,8 +323,8 @@ def test_price_drops_offers_most_room_first_and_once(client, db):
     options = sort_options(client.get("/items?view=price-drops").text)
 
     assert [label for _, label, _ in options] == [
-        "Most room", "Newest", "Waiting longest", "Price, highest first"]
-    assert [label for _, label, chosen in options if chosen] == ["Most room"]
+        "Most room to drop", "Newest", "Waiting longest", "Price, highest first"]
+    assert [label for _, label, chosen in options if chosen] == ["Most room to drop"]
 
 
 def test_newest_asked_for_by_name_is_the_default_list(client, db):

@@ -135,7 +135,7 @@
     <div class="field check wide{% if errors.listed %} has-error{% endif %}">
       <input type="checkbox" id="listed" name="listed" value="yes"
              {%- if values.listed == "yes" %} checked{% endif %}>
-      <label for="listed">Listed (posted on Marketplace)</label>
+      <label for="listed">Listed on Marketplace</label>
       {% if errors.listed %}<p class="error">{{ errors.listed }}</p>{% endif %}
     </div>
     {% elif errors.listed %}
@@ -145,13 +145,13 @@
     <div class="field check wide{% if errors.on_instagram %} has-error{% endif %}">
       <input type="checkbox" id="on_instagram" name="on_instagram" value="yes"
              {%- if values.on_instagram == "yes" %} checked{% endif %}>
-      <label for="on_instagram">Also on Instagram</label>
+      <label for="on_instagram">Posted on Instagram</label>
       {% if errors.on_instagram %}<p class="error">{{ errors.on_instagram }}</p>{% endif %}
     </div>
     <div class="field check wide{% if errors.on_website %} has-error{% endif %}">
       <input type="checkbox" id="on_website" name="on_website" value="yes"
              {%- if values.on_website == "yes" %} checked{% endif %}>
-      <label for="on_website">Show on website</label>
+      <label for="on_website">Post on website</label>
       {% if errors.on_website %}<p class="error">{{ errors.on_website }}</p>{% endif %}
     </div>
     {#- website_reasons is psells.website_reasons for the item as saved, the
@@ -162,7 +162,7 @@
       {%- else %}As saved, on the website.{% endif -%}
     </p>
     {% else %}
-    <p class="website-status wide">A new item shows on the website once it is listed, has a photo and is ticked.</p>
+    <p class="website-status wide">A new item goes on the website once it is listed, has a photo and Post on website is selected.</p>
     {% endif %}
   </fieldset>
 
@@ -173,7 +173,7 @@
 
   <fieldset class="form-section">
     <legend>Private notes</legend>
-    {{ field("notes", "Notes", hint="For yourselves; never in a listing.", wide=true) }}
+    {{ field("notes", "Notes", hint="Internal only; never shown in a listing.", wide=true) }}
   </fieldset>
 
   {#- Photos with the item's fields, kept with them or not at all. A browser

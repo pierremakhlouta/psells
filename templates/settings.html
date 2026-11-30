@@ -18,7 +18,7 @@
       <tr>
         <th>Name</th>
         <th class="num">Products</th>
-        <th>Offered</th>
+        <th>Status</th>
         <th><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
@@ -34,7 +34,7 @@
           </form>
         </td>
         <td class="num">{{ entry.products }}</td>
-        <td>{% if entry.hidden %}Hidden{% else %}Yes{% endif %}</td>
+        <td>{% if entry.hidden %}Hidden{% else %}Shown{% endif %}</td>
         <td class="row-actions">
           <form class="search" action="{{ url_for('show_list_entry_submit' if entry.hidden else 'hide_list_entry_submit', path=path) }}" method="post">
             {{ form_token() }}

@@ -25,13 +25,13 @@
   </dl>
   <dl>
     <div><dt><a href="{{ url_for('items_page').include_query_params(stage='listed', sort='waiting') }}">Not selling</a></dt><dd class="num">{{ summary.not_selling }}</dd></div>
-    <div><dt><a href="{{ url_for('items_page').include_query_params(view='price-drops') }}">Room for a price drop</a></dt><dd class="num">{{ summary.price_drops }}</dd></div>
+    <div><dt><a href="{{ url_for('items_page').include_query_params(view='price-drops') }}">Price drops</a></dt><dd class="num">{{ summary.price_drops }}</dd></div>
     <div><dt><a href="{{ url_for('payments_history_page') }}">Balance owing</a></dt><dd class="num">{{ summary.balance_owing_cents|money }}</dd></div>
   </dl>
 </section>
 
-<h2>{{ summary.month_name }} so far</h2>
-<section class="dashboard" aria-label="This month so far">
+<h2>{{ summary.month_name }} to date</h2>
+<section class="dashboard" aria-label="This month to date">
   <dl>
     <div><dt><a href="{{ url_for('sales_history_page') }}">Sales</a></dt><dd class="num">{{ summary.month.sales }}</dd></div>
     <div><dt>Units sold</dt><dd class="num">{{ summary.month.units }}</dd></div>

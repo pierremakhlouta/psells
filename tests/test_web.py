@@ -1149,7 +1149,7 @@ def test_the_edit_form_opens_filled_with_the_product(client, db):
      "details": "With box"},
     # A category hidden since: the edit keeps it.
     {"category": "Bags"},
-    # Also on Instagram, which an unticked box would otherwise clear.
+    # Posted on Instagram, which an unticked box would otherwise clear.
     {"on_instagram": True},
 ])
 def test_saving_the_form_untouched_changes_nothing(client, db, overrides):
@@ -2083,7 +2083,7 @@ def test_the_settings_page_lists_both_lists_with_their_products(client, db):
 
     assert page.status_code == 200
     # The name is in a rename box, so the cells read its buttons.
-    assert ["Rename", "1", "Yes", "Hide"] in rows
+    assert ["Rename", "1", "Shown", "Hide"] in rows
     assert ["Rename", "0", "Hidden", "Show Delete"] in rows
     assert len(rows) == len(psells.categories(db, include_hidden=True)) + 5
 
@@ -2201,14 +2201,14 @@ def test_an_unresearched_item_reads_not_yet_on_every_page(client, db):
     add_product(db, 1, quantity_received=2, **LIGHT)
 
     (row,) = table_rows(client.get("/items").text)
-    assert row[CONDITION] == "Not yet"
-    assert row[PRICE] == "Not yet"
+    assert row[CONDITION] == "Not set"
+    assert row[PRICE] == "Not set"
     assert row[PARTNER_SHARE] == "Unknown"
 
     add_product(db, 2, quantity_received=1, **LIGHT)
     add_return(db, 1, item_id=2, quantity=1)
     (row,) = table_rows(client.get("/items?stage=returned").text)
-    assert row[CONDITION] == "Not yet"
+    assert row[CONDITION] == "Not set"
     assert row[PARTNER_SHARE] == "Unknown"
 
 
@@ -2431,7 +2431,7 @@ def test_also_on_instagram_is_ticked_or_not(client, db):
     response = submit_edit_form(client, on_instagram="maybe")
 
     assert response.status_code == 422
-    assert "Also on Instagram is either ticked or not." in response.text
+    assert "Posted on Instagram is either ticked or not." in response.text
 
 
 def test_ticking_show_on_website_saves_it_and_unticking_clears_it(client, db):
@@ -2456,7 +2456,7 @@ def test_show_on_website_is_ticked_or_not(client, db):
     response = submit_edit_form(client, on_website="maybe")
 
     assert response.status_code == 422
-    assert "Show on website is either ticked or not." in response.text
+    assert "Post on website is either ticked or not." in response.text
 
 
 # How long items have waited ----------------------------------------------------
@@ -2611,11 +2611,11 @@ def test_the_price_drops_view_shows_what_price_drops_finds(client, db):
     page = client.get("/items?view=price-drops")
 
     assert page.status_code == 200
-    assert "<th class=\"num\">Room</th>" in page.text
+    assert "<th class=\"num\">Room to drop</th>" in page.text
     assert table_rows(page.text) == [
-        # Reviewed under the name too, shown there on narrow screens.
-        ["1", "Old Boots Reviewed", "Shoes", "Brand new", "Listed", "1",
-         "$90.00", "$40.00", "Unknown", "$50.00", "Reviewed"]]
+        # Mark reviewed under the name too, shown there on narrow screens.
+        ["1", "Old Boots Mark reviewed", "Shoes", "Brand new", "Listed", "1",
+         "$90.00", "$40.00", "Unknown", "$50.00", "Mark reviewed"]]
     assert [psells.format_cents(d["room_cents"])
             for d in psells.price_drops(db)] == ["$50.00"]
 
@@ -2779,7 +2779,7 @@ def test_home_shows_what_needs_doing_and_this_month(client, db):
     assert (shown["Revenue"], shown["Profit"]) == ("$180.00", "$100.00")
     assert shown["Balance owing"] == psells.format_cents(
         psells.dashboard_totals(db)["balance_owing"])
-    assert f"{on.strftime('%B %Y')} so far" in page
+    assert f"{on.strftime('%B %Y')} to date" in page
     # Each count opens the Items view it counts.
     assert re.findall(r'<dt><a href="http://testserver/items\?([^"]*)">([^<]*)</a>',
                       page) == [
@@ -2787,7 +2787,7 @@ def test_home_shows_what_needs_doing_and_this_month(client, db):
         ("stage=needs-photos", "Needs photos"),
         ("stage=ready", "Ready to list"),
         ("stage=listed&amp;sort=waiting", "Not selling"),
-        ("view=price-drops", "Room for a price drop")]
+        ("view=price-drops", "Price drops")]
 
 
 def test_the_home_figures_are_home_summarys(client, db):
@@ -2796,7 +2796,7 @@ def test_the_home_figures_are_home_summarys(client, db):
     summary = psells.home_summary(db)
     shown = figures(client.get("/home").text)
 
-    assert shown["Room for a price drop"] == str(summary["price_drops"])
+    assert shown["Price drops"] == str(summary["price_drops"])
     assert shown["Profit"] == psells.format_cents(summary["month"]["profit_cents"])
 
 
@@ -2828,30 +2828,30 @@ def test_home_says_the_sync_has_not_run_before_it_has(client, db):
 @pytest.mark.parametrize("row, expected", [
     ({"result": "applied", "minutes_ago": 3, "item_count": 2,
       "applied_minutes_ago": 3},
-     ("lead", "Website: applied 3 min ago, 2 items.")),
+     ("lead", "Website: synced 3 min ago, 2 items.")),
     ({"result": "applied", "minutes_ago": 0, "item_count": 1,
       "applied_minutes_ago": 0},
-     ("lead", "Website: applied just now, 1 item.")),
+     ("lead", "Website: synced just now, 1 item.")),
     ({"result": "applied", "minutes_ago": 1, "item_count": 5,
       "applied_minutes_ago": 1,
       "message": "left out #42: name over 120 characters"},
-     ("lead", "Website: applied 1 min ago, 5 items. "
+     ("lead", "Website: synced 1 min ago, 5 items. "
               "Left out #42: name over 120 characters.")),
     ({"result": "failed", "minutes_ago": 2, "message": "401 unauthorized",
       "applied_minutes_ago": 125},
      ("form-error", "Website: failed 2 min ago: 401 unauthorized. "
-                    "Last applied 2 h ago.")),
+                    "Last synced 2 h ago.")),
     ({"result": "failed", "minutes_ago": 4,
       "message": "no answer from the site"},
      ("form-error", "Website: failed 4 min ago: no answer from the site.")),
     # Applied, but nothing since: the sync has stopped.
     ({"result": "applied", "minutes_ago": 21, "item_count": 2,
       "applied_minutes_ago": 21},
-     ("form-error", "Website: applied 21 min ago, 2 items. The sync seems "
+     ("form-error", "Website: synced 21 min ago, 2 items. The sync seems "
                     "to have stopped: it tries every 15 minutes.")),
     ({"result": "applied", "minutes_ago": 3 * 24 * 60, "item_count": 2,
       "applied_minutes_ago": 3 * 24 * 60},
-     ("form-error", "Website: applied 3 days ago, 2 items. The sync seems "
+     ("form-error", "Website: synced 3 days ago, 2 items. The sync seems "
                     "to have stopped: it tries every 15 minutes.")),
 ])
 def test_home_shows_how_the_last_sync_went(client, db, row, expected):

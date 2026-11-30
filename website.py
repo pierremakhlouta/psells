@@ -8,7 +8,7 @@ can reach it: the query reads only the columns those ten fields come from, and
 each item is built from ITEM_FIELDS alone. A new field is added there on
 purpose or not at all.
 
-An item goes on the website when Show on website is ticked, it is listed, it
+An item goes on the website when Post on website is ticked, it is listed, it
 has a unit available and it has at least one photo. Any other item is left
 out, and the website removes it.
 

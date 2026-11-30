@@ -761,12 +761,12 @@ def website_sync_status(connection):
     detail = f" {message[:1].upper()}{message[1:]}." if message else ""
     if row["result"] == "applied":
         count = row["item_count"] or 0
-        text = (f"Website: applied {_ago(row['tried'])}, "
+        text = (f"Website: synced {_ago(row['tried'])}, "
                 f"{count} item{'' if count == 1 else 's'}.{detail}")
     else:
         text = f"Website: failed {_ago(row['tried'])}: {message or 'no reason given'}."
         if row["applied"] is not None:
-            text += f" Last applied {_ago(row['applied'])}."
+            text += f" Last synced {_ago(row['applied'])}."
 
     stale = row["tried"] > WEBSITE_SYNC_STALE_SECONDS
     if stale:
@@ -805,8 +805,8 @@ def mark_price_reviewed(connection, product_id):
 
 
 def put_on_website(connection, product_id):
-    """Tick Show on website for one item, as its form's tick does, from the
-    Items page's On Insta not on site view. A save like any other: it raises
+    """Tick Post on website for one item, as its form's tick does, from the
+    Items page's On Instagram, not website view. A save like any other: it raises
     the version, so a form open elsewhere is told the item changed. The sync
     sends it on its next look, if the item is listed, in stock and
     photographed. Returns False for an id that does not exist."""
@@ -1062,7 +1062,7 @@ def website_reasons(product, has_photo):
     """
     reasons = []
     if not product["on_website"]:
-        reasons.append("not ticked")
+        reasons.append("not selected")
     if not product["listed"]:
         reasons.append("not listed")
     if not product["quantity_available"] > 0:
@@ -1140,7 +1140,7 @@ def items(connection, **asked):
     unless a sort was asked for.
 
     Each row: product, stage, figures (listing_figures), waiting, still_needs,
-    website_reasons, can_put_on_website (its only reason is "not ticked"),
+    website_reasons, can_put_on_website (its only reason is "not selected"),
     out_of_stock (out_of_stock_reason, or None in stock), and drop (its
     price_drops entry, or None). chips counts what each quick
     view would show, over every item.
@@ -1172,7 +1172,7 @@ def items(connection, **asked):
             "website_reasons": website_reasons(product, has_photo),
             # Off the website only for want of the tick: one press puts it on.
             "can_put_on_website": website_reasons(product, has_photo)
-            == ["not ticked"],
+            == ["not selected"],
             "out_of_stock": (None if product["quantity_available"] > 0
                              else out_of_stock_reason(product)),
             "drop": drops.get(product["id"]),
@@ -2276,10 +2276,10 @@ def read_product_text(fields):
     retail_discontinued = text["retail_discontinued"] == "yes"
 
     if text["on_instagram"] not in ("", "yes"):
-        problems["on_instagram"] = "Also on Instagram is either ticked or not."
+        problems["on_instagram"] = "Posted on Instagram is either ticked or not."
 
     if text["on_website"] not in ("", "yes"):
-        problems["on_website"] = "Show on website is either ticked or not."
+        problems["on_website"] = "Post on website is either ticked or not."
 
     if text["listed"] not in ("", "yes"):
         problems["listed"] = "Listed is either ticked or not."

@@ -1,5 +1,5 @@
-"""Put on website: one press, in the On Insta not on site view, ticks Show on
-website for an item whose only reason for being off the site was that it was
+"""Post on website: one press, in the On Instagram, not website view, ticks
+Post on website for an item whose only reason for being off the site was that it was
 not ticked, and comes back to the same view saying so."""
 
 import re
@@ -26,7 +26,7 @@ def a_shop(db):
 
 
 def buttons(page):
-    """The Put on website forms, one per item: each is in the page twice,
+    """The Post on website forms, one per item: each is in the page twice,
     under the name for narrow screens and in the last column for wide ones."""
     found = [f for f in forms(page) if "/website" in f["action"]]
     return [f for i, f in enumerate(found)
@@ -80,7 +80,7 @@ def test_pressing_it_ticks_the_item_and_returns_to_the_view_saying_so(client,
     assert psells.all_products(db)[0]["on_website"] is True
     page = client.get(response.headers["location"]).text
     assert [t for t, _ in paragraphs(page, "notice")] == [
-        "Ready Boots is ticked for the website. The sync sends it within "
+        "Ready Boots is set to post on the website. It goes live within "
         "about 30 seconds."]
     # It is on the website now, so it has left this view.
     assert "Ready Boots" not in " ".join(" ".join(r) for r in table_rows(page))
@@ -94,7 +94,7 @@ def test_the_demo_says_it_is_ticked_and_nothing_about_a_sync(client, db,
     page = client.get("/items?channel=instagram-not-website&website=1").text
 
     assert [t for t, _ in paragraphs(page, "notice")] == [
-        "Ready Boots is ticked for the website."]
+        "Ready Boots is set to post on the website."]
 
 
 def test_a_website_word_naming_nothing_says_nothing(client, db):

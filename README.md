@@ -150,7 +150,7 @@ and a test fails if `seed.sql` is edited by hand.
 The menu stays at the top of the window. **PSells** opens **Home**: a search
 box, what needs doing (items in progress, needing photos, ready to list),
 what needs a look (listings not selling, items with room for a price drop),
-the balance owed to the partner and the month so far, each count opening the
+the balance owed to the partner and the month to date, each count opening the
 list it counts. **Items**, **Sales**, **Payments** and **Analytics** are in
 the menu, **Add item** is a button, and the gear is **Settings**. The pages
 say Items, Partner share and Price (the listed price); the database keeps
@@ -170,7 +170,7 @@ is under **How this works**.
   channel (on Instagram, on the website, on Instagram and not on the
   website), category and condition, with a sort by newest, waiting longest
   or price. Quick views above the table, each with its count: Needs photos,
-  Ready to list, Listed, **Price drops** and **On Insta not on site**. The
+  Ready to list, Listed, **Price drops** and **On Instagram, not website**. The
   filters are a plain form, so every view is an address that can be
   bookmarked. A row shows the item's stage in its own colour, what it still
   needs, its price and partner share and how long it has waited, flagged
@@ -185,14 +185,14 @@ is under **How this works**.
   price has room to come down above their break-even price, the partner
   share; most room first, and items with no more room than
   `price_drop_minimum_room_cents` in `data/config.json` are left out.
-  **Reviewed**, or changing an item's price, takes it off the list until it
+  **Mark reviewed**, or changing an item's price, takes it off the list until it
   has gone `stale_listing_days` again without selling.
   On a phone, and wherever the table scrolls sideways, a row's button is
   under the item's name.
-- **On Insta not on site** (a view of Items): the items on Instagram that
-  the public website does not show, each with why: not ticked, not listed,
+- **On Instagram, not website** (a view of Items): the items on Instagram
+  that the public website does not show, each with why: not selected, not listed,
   no stock or no photo, the same four conditions the website sync sends by.
-  An item off the site only for want of its tick has **Put on website**,
+  An item off the site only for want of its tick has **Post on website**,
   which ticks it; the sync sends it within about 30 seconds.
 - **An item's page**: **Sell** and **Return** while it has a unit left, its
   partner share and its profit at its price, flagged **Not worth listing**
@@ -203,7 +203,7 @@ is under **How this works**.
   are added up to ten at a time with Save changes, from a phone or a
   computer, and can be seen, downloaded one by one or as a zip, and
   deleted. A listed item's page shows its Facebook listing, and its
-  Instagram one once **Also on Instagram** is ticked, filled in from the
+  Instagram one once **Posted on Instagram** is ticked, filled in from the
   templates in **Settings** and ready to copy, and every item's page links
   to a search for it on Amazon, Best Buy, Walmart and Facebook Marketplace.
   Delete is at the bottom, and asks first.
@@ -218,7 +218,7 @@ is under **How this works**.
   every correction is kept, as the record was, in the `corrections` log.
   **Record payment** is in the Payments menu.
 - **Analytics**: headline figures (revenue, profit, margin, units sold and
-  units in stock), revenue and profit by month, revenue and profit so far,
+  units in stock), revenue and profit by month, revenue and profit to date,
   categories by profit and the most profitable products, leaving out any
   category or product that has not sold; charts drawn on the server, since
   no page runs a script. The all-time totals are here and in the API's
@@ -316,7 +316,7 @@ read nothing else.
 
 **The public website.** `website.py`, in the `website-sync` container of
 `compose.website.yaml`, on the Mac only. Every 30 seconds it builds the
-snapshot of the website items (Show on website ticked, listed, a unit
+snapshot of the website items (Post on website ticked, listed, a unit
 available, a photo) and sends it when it has changed, and every 15 minutes
 anyway, by the sync contract kept outside this repository: on 409 it uploads
 the photos the site lacks and sends again, backs off on 429 and 500, and

@@ -105,7 +105,7 @@ async def parsed_form(request: Request):
 @router.post("/products/{product_id:int}/website", response_class=HTMLResponse)
 def put_on_website_submit(request: Request, connection: Connection,
                           product_id: int):
-    """Tick Show on website for an item, from the On Insta not on site view,
+    """Tick Post on website for an item, from the On Instagram, not website view,
     and go back to that view, saying so."""
     if not psells.put_on_website(connection, product_id):
         return not_found(request, product_id)
@@ -231,7 +231,7 @@ ITEM_CHIPS = (
     ("Ready to list", {"stage": "ready"}, "ready"),
     ("Listed", {"stage": "listed"}, "listed"),
     ("Price drops", {"view": "price-drops"}, "price-drops"),
-    ("On Insta not on site", {"channel": "instagram-not-website"},
+    ("On Instagram, not website", {"channel": "instagram-not-website"},
      "instagram-not-website"),
 )
 

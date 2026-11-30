@@ -130,7 +130,7 @@ def test_the_item_page_says_why_it_is_not_on_the_website(client, db):
     assert website_line(client.get("/products/1/edit").text) == (
         "As saved, not on the website: no photo.")
     assert website_line(client.get("/products/2/edit").text) == (
-        "As saved, not on the website: not ticked, not listed, no photo.")
+        "As saved, not on the website: not selected, not listed, no photo.")
     assert website_line(client.get("/products/3/edit").text) == (
         "As saved, on the website.")
     assert website_line(client.get("/products/4/edit").text) == (
@@ -142,15 +142,15 @@ def test_the_line_is_website_reasons_for_the_item_as_saved(client, db):
     add_photo(db, 1)
     product = psells.all_products(db)[0]
 
-    assert psells.website_reasons(product, True) == ["not ticked"]
+    assert psells.website_reasons(product, True) == ["not selected"]
     assert website_line(client.get("/products/1/edit").text).endswith(
-        "not ticked.")
+        "not selected.")
 
 
 def test_add_says_what_a_new_item_needs_for_the_website(client):
     assert website_line(client.get("/products/new").text) == (
-        "A new item shows on the website once it is listed, has a photo "
-        "and is ticked.")
+        "A new item goes on the website once it is listed, has a photo "
+        "and Post on website is selected.")
 
 
 def test_a_problem_alone_opens_more_details_even_with_nothing_typed():

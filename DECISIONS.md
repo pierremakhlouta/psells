@@ -879,7 +879,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   made again from that; nothing is merged, since two people's edits of one
   field cannot be merged by rule. A listed item's Edit page shows its listing text,
   filled in by psells from the platform's template: Facebook for every
-  listed item, Instagram once "Also on Instagram" is ticked, which is how
+  listed item, Instagram once "Posted on Instagram" is ticked, which is how
   PSells records that it went there too. A line whose placeholder has
   nothing to say is left out rather than posted half empty: the retail
   price when it is unknown or the item is discontinued at retail, and the
@@ -1093,7 +1093,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   Mac pushes, the site never pulls, so nothing new answers on the Mac.
   Each send is the full list, which the site makes itself match, so a
   repeat changes nothing and a lost one is mended by the next. An item
-  goes when Show on website is ticked (unticked for every item to begin
+  goes when Post on website is ticked (unticked for every item to begin
   with), it is listed, a unit is available and it has a photo. Its ten
   fields are named in one tuple, and a new one is added there on purpose
   or not at all. Pierre chose: a retail price of a product discontinued
@@ -1151,7 +1151,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   answered (product_stage, price_drops, waiting), gathered in
   psells.items, so the page only formats. The old addresses redirect to
   the matching view with a 302, not a 301, which a browser keeps for good.
-  The On Insta not on site view says why each item is not on the website
+  The On Instagram, not website view says why each item is not on the website
   by psells.website_reasons, the four conditions of the sync's own query;
   the sync's query was left alone, and a test holds the two equal on all
   sixteen combinations and on the seed. A whole row opens its record, by a
@@ -1196,6 +1196,6 @@ readable; they are in its history in git, up to commit 7ecee20.
   item whose every unit went back to the partner is left out of every
   view, search and count unless Stage = Returned is picked, since it is
   done with, though its records are unchanged and its ID still opens it;
-  and Put on website ticks, from the On Insta not on site view, an item
+  and Post on website ticks, from the On Instagram, not website view, an item
   off the site only for want of its tick. On a narrow screen a row's
   button is under the name, as the table scrolls sideways there.

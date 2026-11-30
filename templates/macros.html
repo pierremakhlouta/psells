@@ -19,7 +19,7 @@
 
 {#- An amount that may not be known yet: an item is researched and listed
     after it arrives. blank is what the cell says until then. -#}
-{% macro maybe_money(cents, blank="Not yet") -%}
+{% macro maybe_money(cents, blank="Not set") -%}
 {% if cents is none %}{{ blank }}{% else %}{{ cents|money }}{% endif %}
 {%- endmacro %}
 

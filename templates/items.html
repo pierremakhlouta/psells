@@ -30,20 +30,20 @@
 </label>
 {% endmacro %}
 
-{#- A row's button, if it has one: Reviewed in the Price drops view, Put on
-    website for an item off the site only for want of its tick. Placed
+{#- A row's button, if it has one: Mark reviewed in the Price drops view,
+    Post on website for an item off the site only for want of its tick. Placed
     twice, under the name for narrow screens and in the last column for
     wide ones; CSS shows one (base.html). -#}
 {% macro row_button(row, product) %}
 {%- if price_drops %}
 <form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
   {{ form_token() }}
-  <button type="submit">Reviewed</button>
+  <button type="submit">Mark reviewed</button>
 </form>
 {%- elif website_reasons_shown and row.can_put_on_website %}
 <form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
   {{ form_token() }}
-  <button type="submit">Put on website</button>
+  <button type="submit">Post on website</button>
 </form>
 {%- endif %}
 {%- endmacro %}
@@ -61,12 +61,12 @@
     not selling, or since before PSells recorded listing dates, and whose
     price has room to come down. The break-even price is the partner share:
     sold at it, an item makes nothing and loses nothing. The room is the
-    price less that; items with little room are left out. Reviewed takes an
-    item off the list, as a change of its price does, until it has waited as
+    price less that; items with little room are left out. Mark reviewed takes
+    an item off the list, as a change of its price does, until it has waited as
     long again.</p>
-  <p>On Insta not on site lists the items on Instagram that the website does
-    not show, and why: an item is on the website once it is ticked for it,
-    listed, in stock and photographed.</p>
+  <p>On Instagram, not website lists the items on Instagram that the website
+    does not show, and why: an item is on the website once Post on website is
+    selected and it is listed, in stock and photographed.</p>
 </details>
 
 {#- The quick views, each an address with one filter, and how many items it
@@ -88,7 +88,7 @@
   gone as long again without selling.</p>
 {% endif %}
 {% if put_on_website %}
-<p class="notice" role="status">{{ put_on_website.name }} is ticked for the website.{% if syncs %} The sync sends it within about 30 seconds.{% endif %}</p>
+<p class="notice" role="status">{{ put_on_website.name }} is set to post on the website.{% if syncs %} It goes live within about 30 seconds.{% endif %}</p>
 {% endif %}
 {% if saved %}
 <p class="notice" role="status">Saved {{ saved.name }}.{% if price_drops %} A new
@@ -120,7 +120,7 @@
   <label class="filter">
     <span>Sort</span>
     <select name="sort">
-      {% if price_drops %}<option value=""{% if not filters.sort %} selected{% endif %}>Most room</option>{% endif %}
+      {% if price_drops %}<option value=""{% if not filters.sort %} selected{% endif %}>Most room to drop</option>{% endif %}
       {% for value, text in sort_choices.items() %}
       <option value="{{ value }}"{% if filters.sort == value or (value == "newest" and not filters.sort and not price_drops) %} selected{% endif %}>{{ text }}</option>
       {% endfor %}
@@ -128,7 +128,7 @@
   </label>
   {% if price_drops %}<input type="hidden" name="view" value="price-drops">{% endif %}
   <div class="filter-actions">
-    <button type="submit">Show</button>
+    <button type="submit">Apply</button>
     {% if filtered or filters.sort not in ("", "newest") %}<a href="{{ url_for('items_page') }}">Clear</a>{% endif %}
   </div>
 </form>
@@ -153,7 +153,7 @@
       <th class="num">Waiting</th>
       {% if website_reasons_shown %}<th>Not on website</th><th class="wide-only"><span class="visually-hidden">Actions</span></th>{% elif not price_drops %}<th>Still needs</th>{% endif %}
       {% if price_drops %}
-      <th class="num">Room</th>
+      <th class="num">Room to drop</th>
       <th class="wide-only"><span class="visually-hidden">Actions</span></th>
       {% endif %}
     </tr>
@@ -166,7 +166,7 @@
       <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}
         {%- if price_drops or (website_reasons_shown and row.can_put_on_website) %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
       <td>{{ product.category }}</td>
-      <td class="nowrap">{{ product.condition or "Not yet" }}</td>
+      <td class="nowrap">{{ product.condition or "Not set" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
       <td class="num">{{ product.quantity_available }}</td>
       <td class="num">{{ maybe_money(product.listed_price_cents) }}</td>
