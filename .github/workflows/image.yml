@@ -98,7 +98,7 @@ jobs:
       # build only on a high or critical one that has a fixed version, which
       # is one PSells can act on.
       - name: List every known vulnerability
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439  # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
         with:
           image: psells:ci
           fail-build: false
@@ -117,7 +117,7 @@ jobs:
           test "$(date -u +%F)" '<' "$expires"
 
       - name: Fail on a high or critical vulnerability that has a fix
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439  # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
         with:
           image: psells:ci
           config: .github/grype-exceptions.yaml
