@@ -7,6 +7,11 @@
 # Development and testing tools live in requirements-dev.txt, so a deployment
 # installs what it needs to run and nothing else.
 fastapi==0.143.5
+# Not used by PSells directly: FastAPI requires it and imports it at startup.
+# Pinned because 1.46 deprecated the opentelemetry._logs module FastAPI still
+# imports, and the warning, an error under pytest.ini, stopped every test run
+# in CI on 8 December 2026. Move it on once FastAPI imports opentelemetry.logs.
+opentelemetry-api==1.45.1
 uvicorn==0.54.0
 
 # The template engine for the web pages. FastAPI does not install it, because
