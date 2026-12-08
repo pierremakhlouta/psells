@@ -12,7 +12,7 @@
 # exact version and to the digest of its contents, so every build starts from
 # the same bytes and a republished tag cannot change them. Dependabot proposes
 # the next one, and image.yml scans it before it is merged.
-FROM python:3.14.10-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 # No .pyc files written inside the image, and log lines reach `docker logs` as
 # they are printed rather than when a buffer fills.
@@ -23,13 +23,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # older, vulnerable version. In October 2026 it was libpcre2 and openssl,
 # until the Python image was rebuilt with them; in November 2026, on
 # 3.14.10, zlib1g, with two high-severity flaws fixed in deb13u1, and on
-# 27 November libc6 and libc-bin, fixed in 2.41-12+deb13u5. The scan
+# 27 November libc6 and libc-bin, fixed in 2.41-12+deb13u5; the rebuilt
+# 3.14.10 image of December has those. On 8 December 2026 it was openssl,
+# 3.5.9 in the image, with high flaws fixed in 3.5.10-1~deb13u1. The scan
 # in image.yml fails on a fixable high one. --only-upgrade changes nothing that
 # is not already installed. The package lists are removed again so they are
 # not carried in the image. Remove a name here once the base image has its fix.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade \
-        zlib1g libc6 libc-bin \
+        libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # The server runs as an ordinary user, not root, so a compromised process gets
