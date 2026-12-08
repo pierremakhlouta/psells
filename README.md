@@ -168,12 +168,14 @@ is under **How this works**.
   shelf item is one number away. The filters are stage (In progress, Needs
   photos, Ready to list, Listed, Sold, Returned), stock (in, out, all),
   channel (on Instagram, on the website, on Instagram and not on the
-  website), category and condition, with a sort by newest, waiting longest
+  website, not on the website), category and condition, with a sort by newest, waiting longest
   or price. Quick views above the table, each with its count: Needs photos,
-  Ready to list, Listed, **Price drops** and **On Instagram, not website**. The
+  Ready to list, Listed, **Price drops**, **On Instagram, not website** and
+  **Not on website**. The
   filters are a plain form, so every view is an address that can be
   bookmarked. A row shows the item's stage in its own colour, what it still
-  needs, its price and partner share and how long it has waited, flagged
+  needs, its price and partner share and how long it has waited since it
+  was listed (nothing for an item not listed yet), flagged
   when not worth listing and, once listed for the days set as
   `stale_listing_days` in `data/config.json`, when not selling. A click
   anywhere on a row opens the item, and whatever is done there (save,
@@ -189,9 +191,11 @@ is under **How this works**.
   has gone `stale_listing_days` again without selling.
   On a phone, and wherever the table scrolls sideways, a row's button is
   under the item's name.
-- **On Instagram, not website** (a view of Items): the items on Instagram
-  that the public website does not show, each with why: not selected, not listed,
-  no stock or no photo, the same four conditions the website sync sends by.
+- **Not on website** and **On Instagram, not website** (views of Items): the
+  listed items in stock that the public website does not show, all of them
+  or those on Instagram, each with why: not selected or no photo (the
+  website sync also needs an item listed and in stock, which these views
+  already are).
   An item off the site only for want of its tick has **Post on website**,
   which ticks it; the sync sends it within about 30 seconds.
 - **An item's page**: **Sell** and **Return** while it has a unit left, its

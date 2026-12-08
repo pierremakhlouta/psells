@@ -2305,8 +2305,8 @@ def test_an_item_not_worth_listing_is_flagged(client, db, listing_minimum):
 
     assert [[row[ID], row[NAME], row[WAITING], row[STILL_NEEDS]]
             for row in rows] == [
-        ["2", "Product 2", "0 days", "photos"],
-        ["1", "Product 1 Not worth listing", "0 days", "photos"]]
+        ["2", "Product 2", "", "photos"],
+        ["1", "Product 1 Not worth listing", "", "photos"]]
 
 
 # Two people editing one item ------------------------------------------------------
@@ -2472,12 +2472,16 @@ def test_the_list_shows_how_long_each_item_has_waited(client, db):
     add_product(db, 3, quantity_received=1, listed_on=None)
     add_product(db, 4, quantity_received=1,
                 listed_on=on - timedelta(days=30))
+    add_product(db, 5, quantity_received=1, listed_on=on - timedelta(days=1))
 
     rows = {row[ID]: row for row in table_rows(client.get("/items").text)}
 
-    assert rows["1"][WAITING] == "12 days"
-    assert rows["2"][WAITING] == "1 day"
+    # Not listed yet: no wait, however long ago it arrived.
+    assert rows["1"][WAITING] == ""
+    assert rows["2"][WAITING] == ""
     assert rows["3"][WAITING] == "Unknown"
+    assert rows["4"][WAITING] == "30 days"
+    assert rows["5"][WAITING] == "1 day"
     assert rows["4"][NAME] == "Product 4 Not selling"
     assert rows["3"][NAME] == "Product 3"
 

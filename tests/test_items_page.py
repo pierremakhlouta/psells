@@ -5,7 +5,7 @@ from datetime import date
 
 import psells
 from helpers import add_product, add_return, add_sale, forms, paragraphs, table_rows
-from test_items import a_shop, a_shop_with_drops, add_photo
+from test_items import a_shop, a_shop_with_drops, add_photo, off_the_website
 
 
 def ids(page):
@@ -49,6 +49,8 @@ def test_each_row_shows_its_figures(client, db):
     assert rows["5"][8] == ""
     assert rows["2"][4] == "Needs photos"
     assert rows["2"][9] == "photos"
+    # Not listed yet, so not waiting, though it arrived on 1 September.
+    assert rows["1"][8] == ""
     assert rows["1"][3] == "Not set"
     assert rows["1"][9] == "condition retail price"
 
@@ -141,6 +143,7 @@ def test_the_chips_count_and_link_each_quick_view(client, db):
         ("view=price-drops", "Price drops", chips["price-drops"]),
         ("channel=instagram-not-website", "On Instagram, not website",
          chips["instagram-not-website"]),
+        ("channel=not-website", "Not on website", chips["not-website"]),
     ]
 
 
@@ -153,12 +156,35 @@ def test_the_chip_being_shown_is_marked(client, db):
 
 
 def test_on_instagram_not_on_website_shows_why(client, db):
-    a_shop(db)
+    off_the_website(db)
 
     page = client.get("/items?channel=instagram-not-website").text
 
     assert "<th>Not on website</th>" in page
-    assert table_rows(page)[0][9] == "not selected not listed no photo"
+    assert ids(page) == [8]
+    assert table_rows(page)[0][9] == "not selected no photo"
+
+
+def test_not_on_website_shows_why(client, db):
+    off_the_website(db)
+
+    page = client.get("/items?channel=not-website").text
+
+    assert "<th>Not on website</th>" in page
+    assert ids(page) == [9, 8]
+    assert [row[9] for row in table_rows(page)] == [
+        "no photo", "not selected no photo"]
+
+
+def test_the_channel_offers_each_choice(client, db):
+    page = client.get("/items").text
+    body = re.search(r'<select name="channel">(.*?)</select>', page, re.S)
+
+    assert re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)<',
+                      body.group(1)) == [
+        ("", "Any"), ("instagram", "On Instagram"), ("website", "On website"),
+        ("instagram-not-website", "On Instagram, not on website"),
+        ("not-website", "Not on website")]
 
 
 def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
@@ -194,7 +220,8 @@ def test_an_empty_list_says_so(client, db):
 def test_the_page_runs_no_script_and_has_no_style_attribute(client, db):
     a_shop(db)
 
-    for query in ("", "?view=price-drops", "?channel=instagram-not-website"):
+    for query in ("", "?view=price-drops", "?channel=instagram-not-website",
+                  "?channel=not-website"):
         page = client.get("/items" + query).text
 
         assert "<script" not in page

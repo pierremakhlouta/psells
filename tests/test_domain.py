@@ -2275,14 +2275,24 @@ def item(listed=True, arrived_on=date(2026, 9, 1), listed_on=date(2026, 9, 19)):
 
 @pytest.mark.parametrize("product, days", [
     (item(), 30),                                  # since it was listed
-    (item(listed=False), 48),                      # since it arrived
     (item(listed_on=None), None),                  # listed before PSells recorded it
-    (item(listed=False, arrived_on=None), None),   # arrived before
     (item(listed_on=ON), 0),
 ])
-def test_an_item_waits_from_its_listing_or_its_arrival(stale_days, product,
-                                                       days):
-    assert psells.waiting(product, ON)["days"] == days
+def test_a_listed_item_waits_from_its_listing(stale_days, product, days):
+    waited = psells.waiting(product, ON)
+
+    assert waited["days"] == days
+    assert waited["listed"] is True
+
+
+@pytest.mark.parametrize("arrived_on", [date(2026, 9, 1), None])
+def test_an_item_not_listed_has_not_started_waiting(stale_days, arrived_on):
+    """Pierre, 8 December 2026: the wait starts when the item is listed, not
+    when it arrives; an item still In progress, Needing photos or Ready to
+    list has no days at all."""
+    waited = psells.waiting(item(listed=False, arrived_on=arrived_on), ON)
+
+    assert waited == {"days": None, "listed": False, "not_selling": False}
 
 
 @pytest.mark.parametrize("listed_on, flagged", [

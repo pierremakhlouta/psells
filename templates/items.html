@@ -64,9 +64,12 @@
     price less that; items with little room are left out. Mark reviewed takes
     an item off the list, as a change of its price does, until it has waited as
     long again.</p>
-  <p>On Instagram, not website lists the items on Instagram that the website
-    does not show, and why: an item is on the website once Post on website is
-    selected and it is listed, in stock and photographed.</p>
+  <p>Not on website lists the listed items the website does not show, and
+    why; On Instagram, not website lists those of them on Instagram. An item
+    is on the website once Post on website is selected and it is listed, in
+    stock and photographed.</p>
+  <p>Waiting counts the days since an item was listed. An item not listed
+    yet is not waiting, so it shows nothing there.</p>
 </details>
 
 {#- The quick views, each an address with one filter, and how many items it
@@ -171,7 +174,7 @@
       <td class="num">{{ product.quantity_available }}</td>
       <td class="num">{{ maybe_money(product.listed_price_cents) }}</td>
       <td class="num">{{ maybe_money(row.figures.payout, "Unknown") }}</td>
-      <td class="num">{% if row.out_of_stock %}{% elif row.waiting.days is none %}Unknown{% elif row.waiting.days == 1 %}1 day{% else %}{{ row.waiting.days }} days{% endif %}</td>
+      <td class="num">{% if row.out_of_stock or not row.waiting.listed %}{% elif row.waiting.days is none %}Unknown{% elif row.waiting.days == 1 %}1 day{% else %}{{ row.waiting.days }} days{% endif %}</td>
       {% if website_reasons_shown %}
       <td>{% for reason in row.website_reasons %}<span class="tag small">{{ reason }}</span> {% endfor %}</td>
       <td class="row-actions wide-only">{{ row_button(row, product) }}</td>

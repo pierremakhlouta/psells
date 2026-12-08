@@ -60,6 +60,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [One Items page replaces four lists](#one-items-page-replaces-four-lists)
 - [One vocabulary on the pages: Items, Partner share, Price](#one-vocabulary-on-the-pages-items-partner-share)
 - [An item opened from Items goes back to its view](#an-item-opened-from-items-goes-back-to-its-view)
+- [An item waits from its listing; the off-the-website views show listed items](#an-item-waits-from-its-listing)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -888,7 +889,8 @@ readable; they are in its history in git, up to commit 7ecee20.
   sits in a read-only box, to be selected and copied, since no page runs a
   script that could copy it. How long an item has waited is worked out from its
   two stored dates: since it was listed, for a listed item, and since it
-  arrived otherwise, counted by the database's date, the one the dates are
+  arrived otherwise (until 8 December 2026: see "An item waits from its
+  listing"), counted by the database's date, the one the dates are
   stamped with, so two clocks are never mixed. Items from before the
   workflow have neither date; they wait "Unknown" and come first, being the
   oldest. A listed item waiting at least stale_listing_days, a figure in
@@ -1199,3 +1201,18 @@ readable; they are in its history in git, up to commit 7ecee20.
   and Post on website ticks, from the On Instagram, not website view, an item
   off the site only for want of its tick. On a narrow screen a row's
   button is under the name, as the table scrolls sideways there.
+
+- <a id="an-item-waits-from-its-listing"></a>**An item waits from its listing; the off-the-website views show listed items.**
+  From real use, 8 December 2026. Pierre wants Waiting to mean how long an
+  item has been for sale, so it counts only from the day it was listed: an
+  item In progress, Needing photos or Ready to list shows nothing there,
+  rather than the days since it arrived. A listed item with no listing
+  date still reads "Unknown". Waiting longest puts the listed items first,
+  as before, then the items not listed, newest first; pipeline still orders
+  each stage by arrival, which no page shows as a wait. Not selling and
+  Price drops only ever looked at listed items, so they are unchanged. The
+  On Instagram, not website view had shown sold and unlisted items too,
+  which should not be on the website anyway; it, and a new Not on website
+  view (the same without the Instagram condition, Pierre's choice over
+  "ticked but not live" and "every item off the site"), now show Listed
+  items only, with the reasons and the Post on website button in both.

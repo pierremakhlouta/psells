@@ -245,20 +245,45 @@ def test_each_row_carries_its_stage_and_what_it_still_needs(db, config):
     assert rows[4]["still_needs"] == []
 
 
+def off_the_website(db):
+    """a_shop and two listed items off the website: 8 on Instagram, not
+    ticked and with no photo; 9 not on Instagram, ticked, with no photo. And
+    10, on Instagram, sold out, off the website."""
+    a_shop(db)
+    add_product(db, 8, 1, on_instagram=True)
+    add_product(db, 9, 1, on_website=True)
+    add_product(db, 10, 1, on_instagram=True)
+    add_sale(db, 2, 10, 1)
+
+
 def test_the_channels(db, config):
-    a_shop(db)
+    off_the_website(db)
 
-    assert sorted(ids(psells.items(db, channel="instagram"))) == [4, 7]
+    assert sorted(ids(psells.items(db, channel="instagram"))) == [4, 7, 8, 10]
     assert ids(psells.items(db, channel="website")) == [4]
-    assert ids(psells.items(db, channel="instagram-not-website")) == [7]
+    assert ids(psells.items(db, channel="instagram-not-website")) == [8]
+    assert sorted(ids(psells.items(db, channel="not-website"))) == [8, 9]
 
 
-def test_on_instagram_not_on_website_carries_the_reasons(db, config):
-    a_shop(db)
+@pytest.mark.parametrize("channel", ["instagram-not-website", "not-website"])
+def test_the_off_the_website_views_show_only_listed_items(db, config, channel):
+    """Pierre, 8 December 2026: an item not yet listed, sold or returned is
+    not one that should be on the website, so neither view shows it."""
+    off_the_website(db)
 
-    [row] = psells.items(db, channel="instagram-not-website")["rows"]
+    rows = psells.items(db, channel=channel)["rows"]
 
-    assert row["website_reasons"] == ["not selected", "not listed", "no photo"]
+    assert rows and {row["stage"] for row in rows} == {"Listed"}
+    assert all(row["website_reasons"] for row in rows)
+
+
+def test_off_the_website_carries_the_reasons(db, config):
+    off_the_website(db)
+
+    rows = {row["product"]["id"]: row["website_reasons"]
+            for row in psells.items(db, channel="not-website")["rows"]}
+
+    assert rows == {8: ["not selected", "no photo"], 9: ["no photo"]}
 
 
 def test_category_and_condition_match_exactly(db, config):
@@ -338,6 +363,7 @@ def test_the_chips_count_what_each_quick_view_shows(db, config):
         "price-drops": len(ids(psells.items(db, view="price-drops"))),
         "instagram-not-website": len(ids(
             psells.items(db, channel="instagram-not-website"))),
+        "not-website": len(ids(psells.items(db, channel="not-website"))),
     }
     assert chips["price-drops"] == len(psells.price_drops(db)) > 0
 
@@ -357,13 +383,18 @@ def test_newest_first_by_default(db, config):
     assert ids(psells.items(db, stock="all")) == [7, 5, 4, 3, 2, 1]
 
 
-def test_waiting_longest_is_the_pipelines_order(db, config):
+def test_waiting_longest_puts_listed_items_first(db, config):
+    """Listed items by the day they were listed, one with no date first as
+    the oldest; then the items not listed, which have no wait, newest
+    first."""
     a_shop(db)
+    add_product(db, 8, 1, listed_on=date(2026, 9, 1))
 
     result = psells.items(db, stock="all", sort="waiting")
 
-    assert ids(result) == [p["id"] for p in sorted(
-        not_returned(psells.all_products(db)), key=psells.oldest_first)]
+    # 5 (sold) was listed before PSells recorded the date, 4 on 1 August,
+    # 8 on 1 September; 7, 3, 2 and 1 are not listed.
+    assert ids(result) == [5, 4, 8, 7, 3, 2, 1]
 
 
 def test_price_highest_first_and_none_last(db, config):

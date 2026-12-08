@@ -105,8 +105,8 @@ async def parsed_form(request: Request):
 @router.post("/products/{product_id:int}/website", response_class=HTMLResponse)
 def put_on_website_submit(request: Request, connection: Connection,
                           product_id: int):
-    """Tick Post on website for an item, from the On Instagram, not website view,
-    and go back to that view, saying so."""
+    """Tick Post on website for an item, from the On Instagram, not website
+    or the Not on website view, and go back to that view, saying so."""
     if not psells.put_on_website(connection, product_id):
         return not_found(request, product_id)
 
@@ -233,12 +233,14 @@ ITEM_CHIPS = (
     ("Price drops", {"view": "price-drops"}, "price-drops"),
     ("On Instagram, not website", {"channel": "instagram-not-website"},
      "instagram-not-website"),
+    ("Not on website", {"channel": "not-website"}, "not-website"),
 )
 
 # The words each filter's choices are offered under, in the order offered.
 ITEM_STOCK_LABELS = {"in": "In stock", "out": "Out of stock", "all": "All"}
 ITEM_CHANNEL_LABELS = {"instagram": "On Instagram", "website": "On website",
-                       "instagram-not-website": "On Instagram, not on website"}
+                       "instagram-not-website": "On Instagram, not on website",
+                       "not-website": "Not on website"}
 ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
                     "price": "Price, highest first"}
 
@@ -304,7 +306,8 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "channel_choices": ITEM_CHANNEL_LABELS,
         "sort_choices": ITEM_SORT_LABELS,
         "price_drops": filters["view"] == "price-drops",
-        "website_reasons_shown": filters["channel"] == "instagram-not-website",
+        "website_reasons_shown": filters["channel"] in (
+            "instagram-not-website", "not-website"),
         "filtered": not found["defaulted"],
         "sold": sold_item,
         "returned": returned_item,

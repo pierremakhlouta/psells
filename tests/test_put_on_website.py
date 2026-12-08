@@ -58,7 +58,21 @@ def test_only_an_item_whose_one_reason_is_not_ticked_gets_the_button(client, db)
     assert all(f["method"] == "post" for f in buttons(page))
 
 
-def test_the_button_is_only_in_that_view(client, db):
+def test_the_not_on_website_view_has_the_button_and_comes_back_to_itself(
+        client, db):
+    add_product(db, 1, 1, name="Ready Boots")
+    add_photo(db, 1)
+    (form,) = buttons(client.get("/items?channel=not-website").text)
+
+    assert form["action"] == (
+        "http://testserver/products/1/website?back=channel%3Dnot-website")
+    response = client.post(form["action"], data=form_data(form),
+                           follow_redirects=False)
+    assert response.headers["location"] == (
+        "http://testserver/items?channel=not-website&website=1")
+
+
+def test_the_button_is_only_in_those_views(client, db):
     a_shop(db)
 
     for other in ("/items", "/items?stock=all", "/items?channel=instagram"):

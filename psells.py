@@ -662,30 +662,33 @@ def today(connection):
 
 
 def waiting_since(product):
-    """The date an item's wait counts from: the day Listed was ticked, for a
-    listed item, and the day it arrived otherwise. None when not recorded."""
+    """The date pipeline orders an item by within its stage: the day Listed
+    was ticked, for a listed item, and the day it arrived otherwise. None
+    when not recorded. Only a listed item's is a wait (waiting)."""
     if product["listed"]:
         return product["listed_on"]
     return product["arrived_on"]
 
 
 def waiting(product, on):
-    """How long an item has waited at its stage, as of the date on.
+    """How long a listed item has waited to sell, as of the date on.
 
-    days counts from the day it was listed, for a listed item, and from the
-    day it arrived otherwise; None when that date was never recorded, as for
-    the products from before the workflow. not_selling is true for a listed
+    An item waits from the day it was listed; one not listed yet has not
+    started waiting (Pierre, 8 December 2026: until then it counted from the
+    day it arrived). listed says which. days is None for an item not listed,
+    and for a listed one whose listing date was never recorded, as for the
+    products from before the workflow. not_selling is true for a listed
     item waiting at least stale_listing_days, never for one whose days are
     unknown or when no limit is set; the config file is read only once
     there are days to compare.
     """
-    since = waiting_since(product)
+    listed = bool(product["listed"])
+    since = product["listed_on"] if listed else None
     days = None if since is None else (on - since).days
 
-    limit = (stale_listing_days() if product["listed"] and days is not None
-             else None)
+    limit = stale_listing_days() if days is not None else None
 
-    return {"days": days,
+    return {"days": days, "listed": listed,
             "not_selling": limit is not None and days >= limit}
 
 
@@ -1014,6 +1017,15 @@ def oldest_first(product):
     return (since is not None, since or date.min, product["id"])
 
 
+def longest_waiting_first(product):
+    """The Items page's Waiting longest order: the listed items first, by
+    oldest_first (one with no listing date first, as the oldest); then the
+    items not listed, which are not waiting (waiting), newest first."""
+    if product["listed"]:
+        return (0, *oldest_first(product))
+    return (1, False, date.min, -product["id"])
+
+
 def pipeline(connection):
     """Every product under the stage product_stage gives it, as
     {stage: [product, ...]} with every stage in STAGES order, empty or not.
@@ -1088,7 +1100,8 @@ ITEM_STAGES = {"in-progress": "In progress", "needs-photos": "Needs photos",
                "ready": "Ready to list", "listed": "Listed", "sold": "Sold",
                "returned": "Returned"}
 ITEM_STOCK = ("in", "out", "all")
-ITEM_CHANNELS = ("instagram", "website", "instagram-not-website")
+ITEM_CHANNELS = ("instagram", "website", "instagram-not-website",
+                 "not-website")
 ITEM_VIEWS = ("price-drops",)
 ITEM_SORTS = ("newest", "waiting", "price")
 
@@ -1134,8 +1147,13 @@ def items(connection, **asked):
     number that is no item's ID is searched for that way and no_such_id says
     so.
 
-    Sorted newest first (highest ID), or by waiting (oldest_first, as the
-    pipeline orders a stage) or price (highest listed price first, none
+    The two off-the-website channels show Listed items only (Pierre, 8
+    December 2026): an item not yet listed, sold or returned is not one that
+    should be on the website. not-website is every such item off the
+    website, instagram-not-website those of them on Instagram.
+
+    Sorted newest first (highest ID), or by waiting (longest_waiting_first)
+    or price (highest listed price first, none
     last). The Price drops view keeps price_drops' order, most room first,
     unless a sort was asked for.
 
@@ -1187,6 +1205,9 @@ def items(connection, **asked):
 
     stages = {stage: sum(1 for row in rows if row["stage"] == stage)
               for stage in STAGES}
+    def off_the_website(row):
+        return row["stage"] == "Listed" and bool(row["website_reasons"])
+
     chips = {
         "needs-photos": stages["Needs photos"],
         "ready": stages["Ready to list"],
@@ -1194,7 +1215,8 @@ def items(connection, **asked):
         "price-drops": len(drops),
         "instagram-not-website": sum(
             1 for row in rows
-            if row["product"]["on_instagram"] and row["website_reasons"]),
+            if off_the_website(row) and row["product"]["on_instagram"]),
+        "not-website": sum(1 for row in rows if off_the_website(row)),
     }
 
     defaulted = not any(filters[key] for key in (
@@ -1219,7 +1241,9 @@ def items(connection, **asked):
         rows = [row for row in rows if not row["website_reasons"]]
     elif filters["channel"] == "instagram-not-website":
         rows = [row for row in rows
-                if row["product"]["on_instagram"] and row["website_reasons"]]
+                if off_the_website(row) and row["product"]["on_instagram"]]
+    elif filters["channel"] == "not-website":
+        rows = [row for row in rows if off_the_website(row)]
     if filters["category"]:
         rows = [row for row in rows
                 if row["product"]["category"] == filters["category"]]
@@ -1231,7 +1255,7 @@ def items(connection, **asked):
 
     sort = filters["sort"]
     if sort == "waiting":
-        rows.sort(key=lambda row: oldest_first(row["product"]))
+        rows.sort(key=lambda row: longest_waiting_first(row["product"]))
     elif sort == "price":
         rows.sort(key=lambda row: (
             row["product"]["listed_price_cents"] is None,
