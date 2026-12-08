@@ -1209,7 +1209,8 @@ def test_psells_nginx_is_the_pinned_official_image_with_alpines_fixes_only():
     # One upgrade of named packages, from no cache, and nothing copied in:
     # the configuration stays mounted read-only from nginx/.
     assert lines[1:] == [
-        "RUN apk upgrade --no-cache zlib pcre2 libssl3 libcrypto3"]
+        "RUN apk upgrade --no-cache zlib libssl3 libcrypto3 busybox "
+        "busybox-binsh ssl_client"]
 
 
 def test_the_stack_lint_and_ci_all_use_psells_nginx_image():
