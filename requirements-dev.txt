@@ -20,5 +20,5 @@ openpyxl==3.1.5
 # the rules it holds (ports on 127.0.0.1 only, no database port, no password in
 # the file, every action and image pinned) are checked on every run instead of
 # remembered.
-pyyaml==6.0.3
+pyyaml==6.0.4
 
