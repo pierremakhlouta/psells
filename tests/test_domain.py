@@ -806,7 +806,8 @@ def test_update_product_replaces_every_field(db):
         "arrived_on": today, "listed_on": None, "listed": True,
         "photos_required": False,
         # A listed item whose price changed: reviewed today.
-        "price_reviewed_on": today, "partner_cut_reviewed_on": None,
+        # A listed item whose price and partner cut changed: both reviewed.
+        "price_reviewed_on": today, "partner_cut_reviewed_on": today,
         "version": 2,
     }
 
@@ -2530,6 +2531,163 @@ def test_pricing_an_item_not_yet_listed_is_no_review(db, partner_rate):
     psells.update_product(db, 1, **new_product(listed_price_cents=9000))
 
     assert view_row(db)["price_reviewed_on"] is None
+
+
+# Partner cut review ----------------------------------------------------------
+
+def cut_review(db):
+    return [(r["product"]["id"], r["payout_cents"], r["profit_cents"])
+            for r in psells.partner_cut_review(db)]
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("{}", None),
+    ('{"partner_cut_review_profit_cents": 0}', 0),
+    ('{"partner_cut_review_profit_cents": 1500}', 1500),
+])
+def test_the_cut_review_cutoff_is_read_from_the_config_file(
+        monkeypatch, tmp_path, content, expected):
+    config = tmp_path / "config.json"
+    config.write_text(content)
+    monkeypatch.setattr(psells, "CONFIG_FILE", str(config))
+
+    assert psells.partner_cut_review_profit_cents() == expected
+
+
+@pytest.mark.parametrize("value", ['"1500"', "15.5", "-1", "true"])
+def test_a_cut_review_cutoff_that_is_not_whole_cents_is_refused(
+        monkeypatch, tmp_path, value):
+    config = tmp_path / "config.json"
+    config.write_text(f'{{"partner_cut_review_profit_cents": {value}}}')
+    monkeypatch.setattr(psells, "CONFIG_FILE", str(config))
+
+    with pytest.raises(ValueError, match="partner_cut_review_profit_cents"):
+        psells.partner_cut_review_profit_cents()
+
+
+def test_with_no_cutoff_every_listed_item_shows_lowest_profit_first(
+        db, partner_rate, listing_minimum, cut_review_cutoff):
+    add_product(db, 1, quantity_received=1)
+    add_product(db, 2, quantity_received=1, listed_price_cents=5000)
+
+    assert cut_review(db) == [(2, 4000, 1000), (1, 4000, 5000)]
+
+
+def test_the_cutoff_keeps_only_profit_under_it(db, partner_rate,
+                                               listing_minimum, monkeypatch):
+    monkeypatch.setattr(psells, "partner_cut_review_profit_cents",
+                        lambda: 1500)
+    add_product(db, 1, quantity_received=1)
+    add_product(db, 2, quantity_received=1, listed_price_cents=5000)
+    # Exactly the cutoff: not under it.
+    add_product(db, 3, quantity_received=1, listed_price_cents=5500)
+
+    assert cut_review(db) == [(2, 4000, 1000)]
+
+
+def test_a_price_below_the_cut_comes_first(db, partner_rate, listing_minimum,
+                                           cut_review_cutoff):
+    add_product(db, 1, quantity_received=1)
+    add_product(db, 2, quantity_received=1, listed_price_cents=3000)
+
+    assert cut_review(db) == [(2, 4000, -1000), (1, 4000, 5000)]
+
+
+def test_unlisted_sold_out_and_unknown_cut_are_left_out(
+        db, partner_rate, listing_minimum, cut_review_cutoff):
+    add_product(db, 1, quantity_received=1, listed=False)
+    add_product(db, 2, quantity_received=1)
+    add_sale(db, 1, 2, 1)
+    add_product(db, 3, quantity_received=1, retail_price_cents=None,
+                partner_share_mode="custom_percent", partner_share_percent=30)
+    add_product(db, 4, quantity_received=1)
+
+    assert [i for i, *_ in cut_review(db)] == [4]
+
+
+def test_reviewed_takes_an_item_off_for_good(db, partner_rate,
+                                             listing_minimum,
+                                             cut_review_cutoff):
+    on = psells.today(db)
+    add_product(db, 1, quantity_received=1)
+
+    assert psells.mark_partner_cut_reviewed(db, 1) is True
+    assert view_row(db)["partner_cut_reviewed_on"] == on
+    assert cut_review(db) == []
+
+    db.execute("UPDATE products SET partner_cut_reviewed_on = %s",
+               (on - timedelta(days=400),))
+    assert cut_review(db) == []
+
+
+def test_reviewing_the_cut_is_a_save_and_needs_a_real_item(db):
+    add_product(db, 1, quantity_received=1)
+
+    psells.mark_partner_cut_reviewed(db, 1)
+
+    assert view_row(db)["version"] == 2
+    assert psells.mark_partner_cut_reviewed(db, 9) is False
+
+
+def test_a_new_cut_counts_as_a_review(db, partner_rate, listing_minimum,
+                                      cut_review_cutoff):
+    add_product(db, 1, quantity_received=1)
+
+    psells.update_product(db, 1, **new_product(
+        partner_share_mode="custom_amount", partner_share_percent=None,
+        partner_share_amount_cents=3000))
+
+    assert view_row(db)["partner_cut_reviewed_on"] == psells.today(db)
+    assert cut_review(db) == []
+
+
+def test_a_new_percent_alone_counts_as_a_review(db, partner_rate):
+    add_product(db, 1, quantity_received=1,
+                partner_share_mode="custom_percent", partner_share_percent=30)
+
+    psells.update_product(db, 1, **new_product(
+        partner_share_mode="custom_percent", partner_share_percent=25.0))
+
+    assert view_row(db)["partner_cut_reviewed_on"] == psells.today(db)
+
+
+def test_saving_without_changing_the_cut_is_no_review(db, partner_rate):
+    add_product(db, 1, quantity_received=1,
+                partner_share_mode="custom_percent", partner_share_percent=30)
+
+    psells.update_product(db, 1, **new_product(
+        name="Renamed", listed_price_cents=8000,
+        partner_share_mode="custom_percent", partner_share_percent=30.0))
+
+    assert view_row(db)["partner_cut_reviewed_on"] is None
+
+
+def test_a_new_cut_on_an_unlisted_item_is_no_review(db, partner_rate):
+    add_product(db, 1, quantity_received=1, listed_price_cents=None,
+                listed=False, photos_required=True)
+
+    psells.update_product(db, 1, **new_product(
+        listed_price_cents=None, partner_share_mode="custom_amount",
+        partner_share_percent=None, partner_share_amount_cents=3000))
+
+    assert view_row(db)["partner_cut_reviewed_on"] is None
+
+
+def test_the_items_partner_cut_view_is_partner_cut_review(
+        db, partner_rate, listing_minimum, stale_days, drop_room,
+        cut_review_cutoff):
+    add_product(db, 1, quantity_received=1)
+    add_product(db, 2, quantity_received=1, listed_price_cents=5000)
+    add_product(db, 3, quantity_received=1, listed=False)
+
+    found = psells.items(db, view="partner-cut")
+
+    assert [r["product"]["id"] for r in found["rows"]] == [
+        i for i, *_ in cut_review(db)] == [2, 1]
+    assert [r["cut_review"]["profit_cents"] for r in found["rows"]] == [
+        1000, 5000]
+    assert found["chips"]["partner-cut"] == 2
+    assert psells.items(db)["chips"]["partner-cut"] == 2
 
 
 def test_no_test_can_read_the_real_config():

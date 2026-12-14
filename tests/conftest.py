@@ -204,6 +204,16 @@ def drop_room(monkeypatch):
 
 
 @pytest.fixture
+def cut_review_cutoff(monkeypatch):
+    """Set no cutoff for the Partner cut review list, as Pierre has not
+    chosen one yet: every listed item shows. A test of the cutoff pins an
+    invented one of its own."""
+    monkeypatch.setattr(psells, "partner_cut_review_profit_cents", lambda: None)
+
+    return None
+
+
+@pytest.fixture
 def photo_dir(monkeypatch, tmp_path):
     """Keep photos in a folder of this test's own, never in data/photos."""
     folder = tmp_path / "photos"
@@ -233,7 +243,8 @@ def answers(monkeypatch):
 
 
 @pytest.fixture
-def client(db, partner_rate, listing_minimum, stale_days, drop_room, photo_dir):
+def client(db, partner_rate, listing_minimum, stale_days, drop_room,
+           cut_review_cutoff, photo_dir):
     """A logged-in test client whose requests run against the test database.
 
     It calls the application directly rather than opening a socket, and swaps
@@ -267,7 +278,8 @@ def client(db, partner_rate, listing_minimum, stale_days, drop_room, photo_dir):
 
 
 @pytest.fixture
-def anonymous(db, partner_rate, listing_minimum, stale_days, drop_room):
+def anonymous(db, partner_rate, listing_minimum, stale_days, drop_room,
+              cut_review_cutoff):
     """A test client with no session, over https as the browser is.
 
     For the login page and for proving that everything else refuses. Every

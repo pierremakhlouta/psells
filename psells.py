@@ -862,6 +862,74 @@ def price_drops(connection):
     return drops
 
 
+def partner_cut_review_profit_cents():
+    """The profit per unit, in cents, under which a listed item goes on the
+    Partner cut review list, or None when the config file sets none, so
+    every listed item goes on it. Pierre's figure, not chosen yet (14
+    December 2026), kept beside the partner rate rather than in source."""
+    cutoff = load_config().get("partner_cut_review_profit_cents")
+
+    if cutoff is None:
+        return None
+
+    if not isinstance(cutoff, int) or isinstance(cutoff, bool) or cutoff < 0:
+        raise ValueError(
+            f"partner_cut_review_profit_cents in {CONFIG_FILE} "
+            f"must be a whole number of cents, 0 or more, found {cutoff!r}"
+        )
+
+    return cutoff
+
+
+def mark_partner_cut_reviewed(connection, product_id):
+    """Record that a listed item's partner cut was looked at today, which
+    takes it off the Partner cut review list for good: for now it is a
+    one-time list. A save like any other: it raises the version. Returns
+    False for an id that does not exist."""
+    with connection.transaction():
+        return connection.execute(
+            "UPDATE products SET partner_cut_reviewed_on = CURRENT_DATE, "
+            "version = version + 1 WHERE id = %s",
+            (product_id,)).rowcount == 1
+
+
+def partner_cut_review(connection):
+    """The listed items to ask the partner about a lower cut, lowest profit
+    first (Pierre, 14 December 2026).
+
+    An item counts once it is listed and in stock, its partner cut is known,
+    and it has not been reviewed (mark_partner_cut_reviewed, or a change of
+    its cut while listed). With partner_cut_review_profit_cents set, only an
+    item whose profit is under it counts; with none set, every such item
+    does. The cut and the profit are listing_figures'; a price below the cut
+    is a negative profit and comes first.
+
+    Each entry is {"product", "payout_cents", "profit_cents"}.
+    """
+    entries = []
+    cutoff = None
+    cutoff_read = False
+
+    for product in in_stock_products(connection):
+        if not product["listed"] or product["partner_cut_reviewed_on"]:
+            continue
+        figures = listing_figures(product)
+        if figures["profit"] is None:
+            continue
+        # Read once, and only once there is a profit to compare.
+        if not cutoff_read:
+            cutoff = partner_cut_review_profit_cents()
+            cutoff_read = True
+        if cutoff is not None and figures["profit"] >= cutoff:
+            continue
+        entries.append({"product": product, "payout_cents": figures["payout"],
+                        "profit_cents": figures["profit"]})
+
+    entries.sort(key=lambda entry: (entry["profit_cents"],
+                                    entry["product"]["id"]))
+    return entries
+
+
 def listing_figures(product):
     """What listing one unit of this item would leave, in cents.
 
@@ -1102,7 +1170,7 @@ ITEM_STAGES = {"in-progress": "In progress", "needs-photos": "Needs photos",
 ITEM_STOCK = ("in", "out", "all")
 ITEM_CHANNELS = ("instagram", "website", "instagram-not-website",
                  "not-website")
-ITEM_VIEWS = ("price-drops",)
+ITEM_VIEWS = ("price-drops", "partner-cut")
 ITEM_SORTS = ("newest", "waiting", "price")
 
 # A bare item ID, with or without the # the pages print before one.
@@ -1155,12 +1223,14 @@ def items(connection, **asked):
     Sorted newest first (highest ID), or by waiting (longest_waiting_first)
     or price (highest listed price first, none
     last). The Price drops view keeps price_drops' order, most room first,
-    unless a sort was asked for.
+    and the Partner cut review view partner_cut_review's, lowest profit
+    first, unless a sort was asked for.
 
     Each row: product, stage, figures (listing_figures), waiting, still_needs,
     website_reasons, can_put_on_website (its only reason is "not selected"),
-    out_of_stock (out_of_stock_reason, or None in stock), and drop (its
-    price_drops entry, or None). chips counts what each quick
+    out_of_stock (out_of_stock_reason, or None in stock), drop (its
+    price_drops entry, or None) and cut_review (its partner_cut_review
+    entry, or None). chips counts what each quick
     view would show, over every item.
     """
     filters = item_filters(**asked)
@@ -1175,6 +1245,8 @@ def items(connection, **asked):
     photographed = {row["product_id"] for row in connection.execute(
         "SELECT DISTINCT product_id FROM photos").fetchall()}
     drops = {drop["product"]["id"]: drop for drop in price_drops(connection)}
+    cut_reviews = {entry["product"]["id"]: entry
+                   for entry in partner_cut_review(connection)}
     on = today(connection)
 
     rows = []
@@ -1194,6 +1266,7 @@ def items(connection, **asked):
             "out_of_stock": (None if product["quantity_available"] > 0
                              else out_of_stock_reason(product)),
             "drop": drops.get(product["id"]),
+            "cut_review": cut_reviews.get(product["id"]),
         })
 
     # An item whose every unit went back to the partner is done with: it is
@@ -1213,6 +1286,7 @@ def items(connection, **asked):
         "ready": stages["Ready to list"],
         "listed": stages["Listed"],
         "price-drops": len(drops),
+        "partner-cut": len(cut_reviews),
         "instagram-not-website": sum(
             1 for row in rows
             if off_the_website(row) and row["product"]["on_instagram"]),
@@ -1252,6 +1326,8 @@ def items(connection, **asked):
                 if row["product"]["condition"] == filters["condition"]]
     if filters["view"] == "price-drops":
         rows = [row for row in rows if row["drop"] is not None]
+    elif filters["view"] == "partner-cut":
+        rows = [row for row in rows if row["cut_review"] is not None]
 
     sort = filters["sort"]
     if sort == "waiting":
@@ -1263,6 +1339,9 @@ def items(connection, **asked):
             row["product"]["id"]))
     elif filters["view"] == "price-drops":
         order = list(drops)
+        rows.sort(key=lambda row: order.index(row["product"]["id"]))
+    elif filters["view"] == "partner-cut":
+        order = list(cut_reviews)
         rows.sort(key=lambda row: order.index(row["product"]["id"]))
     else:
         rows.sort(key=lambda row: -row["product"]["id"])
@@ -2224,6 +2303,14 @@ def update_product(connection, product_id, category, name, quantity_received,
             "price_reviewed_on = CASE WHEN listed AND "
             "listed_price_cents IS DISTINCT FROM %s::integer "
             "THEN CURRENT_DATE ELSE price_reviewed_on END, "
+            # Likewise a listed item's new partner cut, which takes it off
+            # the Partner cut review list. A change of the default
+            # percentage in the config file is no change here.
+            "partner_cut_reviewed_on = CASE WHEN listed AND "
+            "(partner_share_mode, partner_share_percent, "
+            "partner_share_amount_cents) IS DISTINCT FROM "
+            "(%s::text, %s::double precision, %s::integer) "
+            "THEN CURRENT_DATE ELSE partner_cut_reviewed_on END, "
             "version = version + 1 "
             "WHERE id = %s AND (%s::integer IS NULL OR version = %s)",
             (category.strip(), name.strip(), quantity_received,
@@ -2235,6 +2322,8 @@ def update_product(connection, product_id, category, name, quantity_received,
              (details or "").strip(), bool(on_instagram), bool(on_website),
              bool(listed),
              bool(listed), bool(listed), listed_price_cents,
+             partner_share_mode, partner_share_percent,
+             partner_share_amount_cents,
              product_id, expected_version, expected_version)
         )
 

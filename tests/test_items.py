@@ -21,7 +21,8 @@ UNRESEARCHED = {"listed_price_cents": None, "retail_price_cents": None,
 
 
 @pytest.fixture
-def config(partner_rate, listing_minimum, stale_days, drop_room):
+def config(partner_rate, listing_minimum, stale_days, drop_room,
+           cut_review_cutoff):
     """Every figure from the config file pinned at an invented value."""
 
 
@@ -361,11 +362,13 @@ def test_the_chips_count_what_each_quick_view_shows(db, config):
         "ready": len(ids(psells.items(db, stage="ready"))),
         "listed": len(ids(psells.items(db, stage="listed"))),
         "price-drops": len(ids(psells.items(db, view="price-drops"))),
+        "partner-cut": len(ids(psells.items(db, view="partner-cut"))),
         "instagram-not-website": len(ids(
             psells.items(db, channel="instagram-not-website"))),
         "not-website": len(ids(psells.items(db, channel="not-website"))),
     }
     assert chips["price-drops"] == len(psells.price_drops(db)) > 0
+    assert chips["partner-cut"] == len(psells.partner_cut_review(db)) > 0
 
 
 def test_the_chips_do_not_change_with_the_filters(db, config):
