@@ -94,6 +94,7 @@ def test_the_role_builds_a_snapshot_and_records_its_status(role, committed):
     "SELECT marketplace_price_cents FROM products_view",
     "SELECT quantity_sold FROM products_view",
     "SELECT price_reviewed_on FROM products_view",
+    "SELECT partner_cut_reviewed_on FROM products_view",
     "SELECT * FROM products_view",
     "SELECT id FROM products",
     "SELECT id FROM sales",

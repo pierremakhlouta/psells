@@ -592,6 +592,7 @@ def test_create_product_stores_every_field_and_returns_the_id(db):
         "listed": False,
         "photos_required": True,
         "price_reviewed_on": None,
+        "partner_cut_reviewed_on": None,
         "version": 1,
     }
 
@@ -805,7 +806,8 @@ def test_update_product_replaces_every_field(db):
         "arrived_on": today, "listed_on": None, "listed": True,
         "photos_required": False,
         # A listed item whose price changed: reviewed today.
-        "price_reviewed_on": today, "version": 2,
+        "price_reviewed_on": today, "partner_cut_reviewed_on": None,
+        "version": 2,
     }
 
 

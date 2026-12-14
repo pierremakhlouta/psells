@@ -593,6 +593,7 @@ MIGRATIONS = [
     ("0004_listing.sql", "-- Listing ---"),
     ("0005_price_review.sql", "-- Price review ---"),
     ("0006_website.sql", "-- Website ---"),
+    ("0007_partner_cut_review.sql", "-- Partner cut review ---"),
 ]
 
 
