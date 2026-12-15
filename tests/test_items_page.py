@@ -141,6 +141,7 @@ def test_the_chips_count_and_link_each_quick_view(client, db):
         ("stage=ready", "Ready to list", chips["ready"]),
         ("stage=listed", "Listed", chips["listed"]),
         ("view=price-drops", "Price drops", chips["price-drops"]),
+        ("view=partner-cut", "Partner share review", chips["partner-cut"]),
         ("channel=instagram-not-website", "On Instagram, not website",
          chips["instagram-not-website"]),
         ("channel=not-website", "Not on website", chips["not-website"]),
@@ -220,7 +221,8 @@ def test_an_empty_list_says_so(client, db):
 def test_the_page_runs_no_script_and_has_no_style_attribute(client, db):
     a_shop(db)
 
-    for query in ("", "?view=price-drops", "?channel=instagram-not-website",
+    for query in ("", "?view=price-drops", "?view=partner-cut",
+                  "?channel=instagram-not-website",
                   "?channel=not-website"):
         page = client.get("/items" + query).text
 
@@ -410,3 +412,41 @@ def test_css_shows_one_of_the_two_by_the_width(client):
     assert re.search(r"@media \(max-width: 1100px\) \{[^@]*"
                      r"\.items \.narrow-only \{ display: block;[^}]*\}\s*"
                      r"\.items \.wide-only \{ display: none; \}", page)
+
+
+def test_the_partner_cut_view_shows_the_cut_the_profit_and_a_button(client,
+                                                                     db):
+    a_shop_with_drops(db)
+
+    page = client.get("/items?view=partner-cut").text
+    rows = table_rows(page)
+    first = psells.partner_cut_review(db)[0]
+
+    assert ids(page) == [e["product"]["id"]
+                         for e in psells.partner_cut_review(db)] == [1, 3, 2]
+    assert '<th class="num">Profit</th>' in page and "Still needs" not in page
+    # The cut is the Partner share column, beside the profit.
+    assert rows[0][7] == psells.format_cents(first["payout_cents"])
+    assert rows[0][9] == psells.format_cents(first["profit_cents"])
+    assert rows[0][10] == "Mark reviewed"
+    reviewed = [f for f in forms(page) if "partner-cut-reviewed" in f["action"]]
+    assert [f["action"] for f in reviewed][:2] == [
+        "http://testserver/products/1/partner-cut-reviewed?back=view%3Dpartner-cut",
+        "http://testserver/products/1/partner-cut-reviewed?back=view%3Dpartner-cut"]
+    assert len(reviewed) == 6
+    assert all(f["method"] == "post" for f in reviewed)
+    assert not [f for f in forms(page) if "price-reviewed" in f["action"]]
+    assert '<input type="hidden" name="view" value="partner-cut">' in page
+
+
+def test_the_partner_cut_view_says_when_there_is_nothing(client, db):
+    assert table_rows(client.get("/items?view=partner-cut").text) == [
+        ["No listed items to review."]]
+
+
+def test_partner_cut_offers_lowest_profit_first_and_once(client, db):
+    options = sort_options(client.get("/items?view=partner-cut").text)
+
+    assert [label for _, label, _ in options] == [
+        "Lowest profit", "Newest", "Waiting longest", "Price, highest first"]
+    assert [label for _, label, chosen in options if chosen] == ["Lowest profit"]

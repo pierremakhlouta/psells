@@ -61,6 +61,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [One vocabulary on the pages: Items, Partner share, Price](#one-vocabulary-on-the-pages-items-partner-share)
 - [An item opened from Items goes back to its view](#an-item-opened-from-items-goes-back-to-its-view)
 - [An item waits from its listing; the off-the-website views show listed items](#an-item-waits-from-its-listing)
+- [A one-time list to ask the partner for a lower share](#a-one-time-list-to-ask-for-a-lower-partner-share)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -1216,3 +1217,24 @@ readable; they are in its history in git, up to commit 7ecee20.
   view (the same without the Instagram condition, Pierre's choice over
   "ticked but not live" and "every item off the site"), now show Listed
   items only, with the reasons and the Post on website button in both.
+
+- <a id="a-one-time-list-to-ask-for-a-lower-partner-share"></a>**A one-time list to ask the partner for a lower share.**
+  From real use, 14 December 2026. Some items have been listed a long time
+  and their price is already down to where Pierre makes little on them;
+  the next step is asking the partner to take less so the price can drop
+  further. The Partner share review view lists the listed items in stock
+  whose partner share is known, with that share and the profit at the
+  current price (listing_figures', so no figure is worked out twice),
+  lowest profit first, so a price under the share comes first. Pierre has
+  not decided what "low" means, so the cutoff,
+  `partner_cut_review_profit_cents`, is optional in the config file like
+  the other business figures; unset, every such item is listed, and the
+  waiting time is not a condition. Mark reviewed, or a change of a listed
+  item's partner share mode, percentage or amount, takes it off for good:
+  a one-time list for now. A change of the default percentage in the
+  config file is not a review of any one item, and neither is a change
+  made while an item is not listed, as with a new price and Price drops.
+  The date is stored (partner_cut_reviewed_on, migration 0007) rather than
+  a tick, so "look again after so many days", which Pierre may want later,
+  needs no second migration. The pages say partner share, never cut, as
+  everywhere else; the code's names say cut.

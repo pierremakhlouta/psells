@@ -178,7 +178,8 @@ def a_shop(db):
     add_payment(db, 1, 1000)
 
 
-PAGES = ["/home", "/items", "/items?view=price-drops", "/products/new",
+PAGES = ["/home", "/items", "/items?view=price-drops", "/items?view=partner-cut",
+         "/products/new",
          "/products/1/edit", "/products/1/sell", "/products/1/return",
          "/payments/new", "/sales-history", "/returns-history",
          "/payments-history", "/sales-history/1/edit", "/returns-history/1/edit",

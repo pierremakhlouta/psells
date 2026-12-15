@@ -3051,3 +3051,34 @@ def edit_form_at(client, path):
     (form,) = [form for form in forms(client.get(path).text)
                if form["method"] == "post" and "/edit" in form["action"]]
     return form
+
+
+# Partner cut review -------------------------------------------------------------
+
+def test_reviewed_takes_an_item_off_the_partner_cut_view(client, db):
+    add_product(db, 1, quantity_received=1, name="Old Boots")
+    form = [f for f in forms(client.get("/items?view=partner-cut").text)
+            if "/partner-cut-reviewed" in f["action"]][0]
+
+    response = client.post(form["action"], data=form_data(form),
+                           follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == (
+        "http://testserver/items?view=partner-cut&done=cut-reviewed")
+    page = client.get(response.headers["location"]).text
+    assert paragraphs(page, "notice")[0][0].startswith("Marked reviewed")
+    assert table_rows(page) == [["No listed items to review."]]
+    assert db.execute("SELECT partner_cut_reviewed_on AS d FROM products "
+                      "WHERE id = 1").fetchone()["d"] == psells.today(db)
+
+
+def test_reviewing_the_cut_of_an_item_that_does_not_exist_is_a_404(client, db):
+    assert client.post("/products/9/partner-cut-reviewed").status_code == 404
+
+
+def test_the_partner_cut_notice_says_the_item_is_off_for_good(client, db):
+    page = client.get("/items?view=partner-cut&done=cut-reviewed").text
+
+    assert [text for text, _ in paragraphs(page, "notice")] == [
+        "Marked reviewed: off this list."]

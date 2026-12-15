@@ -231,6 +231,7 @@ ITEM_CHIPS = (
     ("Ready to list", {"stage": "ready"}, "ready"),
     ("Listed", {"stage": "listed"}, "listed"),
     ("Price drops", {"view": "price-drops"}, "price-drops"),
+    ("Partner share review", {"view": "partner-cut"}, "partner-cut"),
     ("On Instagram, not website", {"channel": "instagram-not-website"},
      "instagram-not-website"),
     ("Not on website", {"channel": "not-website"}, "not-website"),
@@ -306,6 +307,7 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "channel_choices": ITEM_CHANNEL_LABELS,
         "sort_choices": ITEM_SORT_LABELS,
         "price_drops": filters["view"] == "price-drops",
+        "partner_cut": filters["view"] == "partner-cut",
         "website_reasons_shown": filters["channel"] in (
             "instagram-not-website", "not-website"),
         "filtered": not found["defaulted"],
@@ -316,6 +318,7 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "paid": next((payment for payment in psells.all_payments(connection)
                       if str(payment["id"]) == paid), None) if paid else None,
         "reviewed": done == "reviewed",
+        "cut_reviewed": done == "cut-reviewed",
         "saved": saved_item,
         "put_on_website": ticked_item,
         # The demo never syncs, so its notice says nothing about a sync.
@@ -350,6 +353,22 @@ def price_reviewed_submit(request: Request, connection: Connection,
     return RedirectResponse(
         items_return(request, came_from(request) or "view=price-drops",
                      done="reviewed"),
+        status_code=303,
+    )
+
+
+@router.post("/products/{product_id:int}/partner-cut-reviewed",
+             response_class=HTMLResponse)
+def partner_cut_reviewed_submit(request: Request, connection: Connection,
+                                product_id: int):
+    """Take an item off the Partner cut review list for good, and go back to
+    the list."""
+    if not psells.mark_partner_cut_reviewed(connection, product_id):
+        return not_found(request, product_id)
+
+    return RedirectResponse(
+        items_return(request, came_from(request) or "view=partner-cut",
+                     done="cut-reviewed"),
         status_code=303,
     )
 
