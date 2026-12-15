@@ -338,7 +338,8 @@ def test_the_sort_offers_each_order_once_and_newest_by_default(client, db):
     options = sort_options(client.get("/items").text)
 
     assert [label for _, label, _ in options] == [
-        "Newest", "Waiting longest", "Price, highest first"]
+        "Newest", "Waiting longest", "Price, highest first",
+        "Partner share, highest first", "Partner share, lowest first"]
     assert [value for value, _, chosen in options if chosen] == ["newest"]
 
 
@@ -352,7 +353,8 @@ def test_price_drops_offers_most_room_first_and_once(client, db):
     options = sort_options(client.get("/items?view=price-drops").text)
 
     assert [label for _, label, _ in options] == [
-        "Most room to drop", "Newest", "Waiting longest", "Price, highest first"]
+        "Most room to drop", "Newest", "Waiting longest", "Price, highest first",
+        "Partner share, highest first", "Partner share, lowest first"]
     assert [label for _, label, chosen in options if chosen] == ["Most room to drop"]
 
 
@@ -448,5 +450,6 @@ def test_partner_cut_offers_lowest_profit_first_and_once(client, db):
     options = sort_options(client.get("/items?view=partner-cut").text)
 
     assert [label for _, label, _ in options] == [
-        "Lowest profit", "Newest", "Waiting longest", "Price, highest first"]
+        "Lowest profit", "Newest", "Waiting longest", "Price, highest first",
+        "Partner share, highest first", "Partner share, lowest first"]
     assert [label for _, label, chosen in options if chosen] == ["Lowest profit"]

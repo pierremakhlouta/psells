@@ -243,7 +243,9 @@ ITEM_CHANNEL_LABELS = {"instagram": "On Instagram", "website": "On website",
                        "instagram-not-website": "On Instagram, not on website",
                        "not-website": "Not on website"}
 ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
-                    "price": "Price, highest first"}
+                    "price": "Price, highest first",
+                    "share-high": "Partner share, highest first",
+                    "share-low": "Partner share, lowest first"}
 
 
 @router.get("/items", response_class=HTMLResponse)

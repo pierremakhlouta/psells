@@ -414,6 +414,40 @@ def test_price_highest_first_and_none_last(db, config):
     assert known == sorted(known, reverse=True)
 
 
+@pytest.mark.parametrize("sort, highest_first", [
+    ("share-high", True), ("share-low", False)])
+def test_partner_share_sorts_with_unknown_last(db, config, sort,
+                                               highest_first):
+    add_product(db, 1, 1, retail_price_cents=10000)
+    add_product(db, 2, 1, retail_price_cents=30000)
+    add_product(db, 3, 1, partner_share_mode="custom_amount",
+                partner_share_amount_cents=0)
+    # A percentage with no retail price: its share is unknown.
+    add_product(db, 4, 1, retail_price_cents=None)
+    add_product(db, 5, 1, retail_price_cents=20000)
+
+    rows = psells.items(db, sort=sort)["rows"]
+    shares = [row["figures"]["payout"] for row in rows]
+
+    assert shares[-1] is None and ids({"rows": rows})[-1] == 4
+    known = shares[:-1]
+    assert known == sorted(known, reverse=highest_first)
+    assert 0 in known
+
+
+def test_a_partner_share_sort_overrides_the_partner_cut_order(db, config):
+    # Shares $40, $60 and $20; profits $50, $30 and $70.
+    add_product(db, 1, 1, retail_price_cents=10000)
+    add_product(db, 2, 1, retail_price_cents=15000)
+    add_product(db, 3, 1, retail_price_cents=5000)
+
+    assert ids(psells.items(db, view="partner-cut")) == [2, 1, 3]
+    assert ids(psells.items(db, view="partner-cut", sort="share-high")) == [
+        2, 1, 3]
+    assert ids(psells.items(db, view="partner-cut", sort="share-low")) == [
+        3, 1, 2]
+
+
 def test_a_sort_asked_for_overrides_the_price_drops_order(db, config):
     a_shop_with_drops(db)
 
