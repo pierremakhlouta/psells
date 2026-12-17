@@ -1092,6 +1092,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   fails as soon as either Dockerfile moves off 3.14.10, so the exception
   leaves in the commit that brings 3.14.11. The listing step still prints
   the flaw every run.
+  *Ended on 17 December 2026: both Dockerfiles moved to Python 3.14.11, which fixes it, and the exceptions file and its expiry step went with it; no scan skips anything now.*
 
 - <a id="the-public-website-gets-a-snapshot-of-ten-fields-pushed-from"></a>**The public website gets a snapshot of ten fields, pushed from the Mac.**
   On 27 November 2026 PSells began sending the public website the items

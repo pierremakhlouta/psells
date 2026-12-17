@@ -18,7 +18,6 @@ the app relies on, and the app believes forwarded headers from nginx alone.
 
 import ast
 import base64
-import datetime
 import glob
 import hashlib
 import ipaddress
@@ -1270,57 +1269,23 @@ def agent_jobs():
     return workflow(AGENT_WORKFLOW)["jobs"]
 
 
-GRYPE_EXCEPTIONS = os.path.join(PROJECT_DIR, ".github", "grype-exceptions.yaml")
-
-
-def test_only_the_images_failing_scan_reads_the_one_exceptions_file():
+def test_no_scan_skips_anything():
     # The agent's OpenSSL exception went with Alloy v1.21.1 (22 October
-    # 2026). One came back on 27 November 2026, Pierre's choice, for a
-    # Python flaw no release had fixed yet; nothing else skips anything.
+    # 2026); the app's dated one, for a Python 3.14.10 flaw, went with the
+    # move to 3.14.11 (17 December 2026). Nothing skips anything now.
     scanning = {name: job for name, job in {**image_jobs(), **agent_jobs()}.items()
                 if scan_steps(job)}
     assert sorted(scanning) == ["alloy", "app"]
     for name, job in scanning.items():
         listing, failing = scan_steps(job)
         assert "config" not in listing["with"], name
-        if name == "app":
-            assert failing["with"]["config"] == ".github/grype-exceptions.yaml"
-        else:
-            assert "config" not in failing["with"], name
+        assert "config" not in failing["with"], name
     # The scan action reads a .grype.yaml it finds unless given a file.
     assert not glob.glob(os.path.join(PROJECT_DIR, ".grype*"))
-    assert not os.path.exists(os.path.join(PROJECT_DIR, "monitoring",
+    assert not glob.glob(os.path.join(PROJECT_DIR, "**", "grype-exceptions.yaml"),
+                         recursive=True)
+    assert not os.path.exists(os.path.join(PROJECT_DIR, ".github",
                                            "grype-exceptions.yaml"))
-
-
-def test_the_exceptions_expire_and_the_scan_checks_the_date_first():
-    with open(GRYPE_EXCEPTIONS) as file:
-        expires = re.findall(r"^# expires: (\d{4}-\d\d-\d\d)$", file.read(), re.M)
-    steps = image_jobs()["app"]["steps"]
-    names = [step.get("name") for step in steps]
-
-    assert len(expires) == 1
-    assert datetime.date.today() < datetime.date.fromisoformat(expires[0]), (
-        "The scan exception has expired: see .github/grype-exceptions.yaml")
-    assert (names.index("Fail once the exceptions have expired")
-            < names.index("Fail on a high or critical vulnerability that has a fix"))
-
-
-def test_the_one_exception_is_one_cve_in_the_python_the_images_use():
-    with open(GRYPE_EXCEPTIONS) as file:
-        rules = yaml.safe_load(file)["ignore"]
-    froms = set()
-    for path in (os.path.join(PROJECT_DIR, "Dockerfile"),
-                 os.path.join(PROJECT_DIR, "analytics", "Dockerfile")):
-        with open(path) as dockerfile:
-            froms.add(re.search(r"^FROM python:(\d+\.\d+\.\d+)-slim@",
-                                dockerfile.read(), re.M).group(1))
-
-    assert rules == [{"vulnerability": "CVE-2026-119170",
-                      "package": {"name": "python", "version": "3.14.10",
-                                  "type": "binary"}}]
-    # Moving to another Python fails here until the exception goes with it.
-    assert froms == {"3.14.10"}
 
 
 def test_the_agent_is_scanned_as_the_server_runs_it():
