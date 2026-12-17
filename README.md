@@ -169,7 +169,8 @@ is under **How this works**.
   photos, Ready to list, Listed, Sold, Returned), stock (in, out, all),
   channel (on Instagram, on the website, on Instagram and not on the
   website, not on the website), category and condition, with a sort by newest, waiting longest,
-  price, or partner share (highest or lowest first, unknown last). Quick views above the table, each with its count: Needs photos,
+  price, profit per unit (highest first, unknown last), or partner share
+  (highest or lowest first, unknown last). Quick views above the table, each with its count: Needs photos,
   Ready to list, Listed, **On Instagram, not website** and **Not on
   website**. The
   filters are a plain form, so every view is an address that can be

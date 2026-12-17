@@ -237,6 +237,7 @@ ITEM_CHANNEL_LABELS = {"instagram": "On Instagram", "website": "On website",
                        "not-website": "Not on website"}
 ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
                     "price": "Price, highest first",
+                    "profit-high": "Profit, highest first",
                     "share-high": "Partner share, highest first",
                     "share-low": "Partner share, lowest first"}
 

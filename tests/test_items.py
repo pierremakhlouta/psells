@@ -405,6 +405,29 @@ def test_partner_share_sorts_with_unknown_last(db, config, sort,
     assert 0 in known
 
 
+def test_profit_highest_first_with_unknown_last(db, config):
+    """listing_figures' profit, the listed price less the partner share."""
+    def item(item_id, listed, share):
+        add_product(db, item_id, 1, listed_price_cents=listed,
+                    partner_share_mode="custom_amount",
+                    partner_share_percent=None,
+                    partner_share_amount_cents=share)
+
+    item(1, 9000, 4000)     # $50.00
+    item(2, 9000, 1000)     # $80.00
+    item(3, 3000, 4000)     # -$10.00: a price under the share
+    item(4, None, 4000)     # no price: unknown
+    item(5, 12000, 7000)    # $50.00, a tie with 1, broken by ID
+    # A percentage with no retail price: its share, so its profit, unknown.
+    add_product(db, 6, 1, retail_price_cents=None)
+
+    rows = psells.items(db, sort="profit-high")["rows"]
+
+    assert ids({"rows": rows}) == [2, 1, 5, 3, 4, 6]
+    assert [row["figures"]["profit"] for row in rows] == [
+        8000, 5000, 5000, -1000, None, None]
+
+
 # Returned items stay out of sight ---------------------------------------------
 #
 # An item whose every unit went back to the partner is done with. It is left

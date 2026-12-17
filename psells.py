@@ -1027,7 +1027,8 @@ ITEM_STAGES = {"in-progress": "In progress", "needs-photos": "Needs photos",
 ITEM_STOCK = ("in", "out", "all")
 ITEM_CHANNELS = ("instagram", "website", "instagram-not-website",
                  "not-website")
-ITEM_SORTS = ("newest", "waiting", "price", "share-high", "share-low")
+ITEM_SORTS = ("newest", "waiting", "price", "profit-high", "share-high",
+              "share-low")
 
 # A bare item ID, with or without the # the pages print before one.
 ITEM_ID = re.compile(r"#?(\d{1,9})")
@@ -1077,6 +1078,7 @@ def items(connection, **asked):
 
     Sorted newest first (highest ID), or by waiting (longest_waiting_first)
     or price (highest listed price first, none
+    last), or profit (listing_figures' profit, highest first, unknown
     last), or partner share (listing_figures' payout, share-high or
     share-low, unknown last either way).
 
@@ -1177,6 +1179,12 @@ def items(connection, **asked):
         rows.sort(key=lambda row: (
             row["product"]["listed_price_cents"] is None,
             -(row["product"]["listed_price_cents"] or 0),
+            row["product"]["id"]))
+    elif sort == "profit-high":
+        # listing_figures' profit per unit; unknown last.
+        rows.sort(key=lambda row: (
+            row["figures"]["profit"] is None,
+            -(row["figures"]["profit"] or 0),
             row["product"]["id"]))
     elif sort in ("share-high", "share-low"):
         # listing_figures' partner share; unknown last either way.

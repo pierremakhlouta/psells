@@ -315,7 +315,8 @@ def test_the_sort_offers_each_order_once_and_newest_by_default(client, db):
 
     assert [label for _, label, _ in options] == [
         "Newest", "Waiting longest", "Price, highest first",
-        "Partner share, highest first", "Partner share, lowest first"]
+        "Profit, highest first", "Partner share, highest first",
+        "Partner share, lowest first"]
     assert [value for value, _, chosen in options if chosen] == ["newest"]
 
 
@@ -324,6 +325,17 @@ def test_the_sort_shows_the_order_asked_for(client, db):
 
     assert [value for value, _, chosen in options if chosen] == ["price"]
 
+
+def test_the_profit_sort_shows_psells_items_order(client, db):
+    a_shop(db)
+    add_product(db, 8, 1, listed_price_cents=30000)
+
+    page = client.get("/items?stock=all&sort=profit-high").text
+
+    assert ids(page) == [row["product"]["id"] for row in psells.items(
+        db, stock="all", sort="profit-high")["rows"]]
+    assert ids(page)[0] == 8
+    assert [v for v, _, chosen in sort_options(page) if chosen] == ["profit-high"]
 
 def test_newest_asked_for_by_name_is_the_default_list(client, db):
     """Sending sort=newest, as the form now does, changes nothing."""
