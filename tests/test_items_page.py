@@ -3,9 +3,11 @@
 import re
 from datetime import date
 
+import pytest
+
 import psells
 from helpers import add_product, add_return, add_sale, forms, paragraphs, table_rows
-from test_items import a_shop, a_shop_with_drops, add_photo, off_the_website
+from test_items import a_shop, add_photo, off_the_website
 
 
 def ids(page):
@@ -140,8 +142,6 @@ def test_the_chips_count_and_link_each_quick_view(client, db):
         ("stage=needs-photos", "Needs photos", chips["needs-photos"]),
         ("stage=ready", "Ready to list", chips["ready"]),
         ("stage=listed", "Listed", chips["listed"]),
-        ("view=price-drops", "Price drops", chips["price-drops"]),
-        ("view=partner-cut", "Partner share review", chips["partner-cut"]),
         ("channel=instagram-not-website", "On Instagram, not website",
          chips["instagram-not-website"]),
         ("channel=not-website", "Not on website", chips["not-website"]),
@@ -188,31 +188,6 @@ def test_the_channel_offers_each_choice(client, db):
         ("not-website", "Not on website")]
 
 
-def test_the_price_drops_view_shows_the_room_and_a_reviewed_button(client, db):
-    a_shop_with_drops(db)
-
-    page = client.get("/items?view=price-drops").text
-    rows = table_rows(page)
-    drop = psells.price_drops(db)[0]
-
-    assert ids(page) == [2, 1]
-    # The break-even price is the partner share, already a column.
-    assert "Break-even" not in page and "Still needs" not in page
-    assert rows[0][7] == psells.format_cents(drop["break_even_cents"])
-    assert rows[0][9] == psells.format_cents(drop["room_cents"])
-    reviewed = [f for f in forms(page) if "price-reviewed" in f["action"]]
-    # Each carries the view, to come back to it, and is there twice: under
-    # the name for narrow screens and in the last column for wide ones.
-    assert [f["action"] for f in reviewed] == [
-        "http://testserver/products/2/price-reviewed?back=view%3Dprice-drops",
-        "http://testserver/products/2/price-reviewed?back=view%3Dprice-drops",
-        "http://testserver/products/1/price-reviewed?back=view%3Dprice-drops",
-        "http://testserver/products/1/price-reviewed?back=view%3Dprice-drops"]
-    assert all(f["method"] == "post" for f in reviewed)
-    # The view stays when the filters are changed.
-    assert '<input type="hidden" name="view" value="price-drops">' in page
-
-
 def test_an_empty_list_says_so(client, db):
     assert table_rows(client.get("/items").text) == [["No items in stock."]]
     assert table_rows(client.get("/items?stock=out").text) == [["No items match."]]
@@ -221,8 +196,7 @@ def test_an_empty_list_says_so(client, db):
 def test_the_page_runs_no_script_and_has_no_style_attribute(client, db):
     a_shop(db)
 
-    for query in ("", "?view=price-drops", "?view=partner-cut",
-                  "?channel=instagram-not-website",
+    for query in ("", "?channel=instagram-not-website",
                   "?channel=not-website"):
         page = client.get("/items" + query).text
 
@@ -254,12 +228,14 @@ def test_each_row_is_one_link_to_its_item_stretched_over_the_row(client, db):
 
 
 def test_a_button_in_a_row_sits_above_the_rows_link(client, db):
-    a_shop_with_drops(db)
+    add_product(db, 1, 1, on_instagram=True)
+    add_photo(db, 1)
 
-    page = client.get("/items?view=price-drops").text
+    page = client.get("/items?channel=not-website").text
 
     assert "tbody tr:has(.row-link) form { position: relative; z-index: 1; }" in page
-    assert 'href="http://testserver/products/2/edit?back=view%3Dprice-drops"' in page
+    assert 'href="http://testserver/products/1/edit?back=channel%3Dnot-website"' in page
+    assert "/products/1/website?" in page
 
 
 def test_the_item_page_offers_sell_and_return_while_there_is_stock(client, db):
@@ -349,15 +325,6 @@ def test_the_sort_shows_the_order_asked_for(client, db):
     assert [value for value, _, chosen in options if chosen] == ["price"]
 
 
-def test_price_drops_offers_most_room_first_and_once(client, db):
-    options = sort_options(client.get("/items?view=price-drops").text)
-
-    assert [label for _, label, _ in options] == [
-        "Most room to drop", "Newest", "Waiting longest", "Price, highest first",
-        "Partner share, highest first", "Partner share, lowest first"]
-    assert [label for _, label, chosen in options if chosen] == ["Most room to drop"]
-
-
 def test_newest_asked_for_by_name_is_the_default_list(client, db):
     """Sending sort=newest, as the form now does, changes nothing."""
     a_shop(db)
@@ -388,16 +355,6 @@ def row_button_places(page, action_part):
     return places
 
 
-def test_reviewed_is_under_the_name_and_in_the_last_column(client, db):
-    a_shop_with_drops(db)
-
-    page = client.get("/items?view=price-drops").text
-
-    assert row_button_places(page, "/price-reviewed") == [
-        "name", "column", "name", "column"]
-    assert '<th class="wide-only"><span class="visually-hidden">Actions</span></th>' in page
-
-
 def test_put_on_website_is_under_the_name_and_in_the_last_column(client, db):
     add_product(db, 1, 1, on_instagram=True)
     add_photo(db, 1)
@@ -416,40 +373,25 @@ def test_css_shows_one_of_the_two_by_the_width(client):
                      r"\.items \.wide-only \{ display: none; \}", page)
 
 
-def test_the_partner_cut_view_shows_the_cut_the_profit_and_a_button(client,
-                                                                     db):
-    a_shop_with_drops(db)
+# The review lists are gone ---------------------------------------------------------
+#
+# Price drops and Partner share review were removed (Pierre, 17 December
+# 2026). An old bookmark of either view shows the default list.
 
-    page = client.get("/items?view=partner-cut").text
-    rows = table_rows(page)
-    first = psells.partner_cut_review(db)[0]
+@pytest.mark.parametrize("view", ["price-drops", "partner-cut"])
+def test_an_old_review_view_address_shows_the_default_list(client, db, view):
+    a_shop(db)
 
-    assert ids(page) == [e["product"]["id"]
-                         for e in psells.partner_cut_review(db)] == [1, 3, 2]
-    assert '<th class="num">Profit</th>' in page and "Still needs" not in page
-    # The cut is the Partner share column, beside the profit.
-    assert rows[0][7] == psells.format_cents(first["payout_cents"])
-    assert rows[0][9] == psells.format_cents(first["profit_cents"])
-    assert rows[0][10] == "Mark reviewed"
-    reviewed = [f for f in forms(page) if "partner-cut-reviewed" in f["action"]]
-    assert [f["action"] for f in reviewed][:2] == [
-        "http://testserver/products/1/partner-cut-reviewed?back=view%3Dpartner-cut",
-        "http://testserver/products/1/partner-cut-reviewed?back=view%3Dpartner-cut"]
-    assert len(reviewed) == 6
-    assert all(f["method"] == "post" for f in reviewed)
-    assert not [f for f in forms(page) if "price-reviewed" in f["action"]]
-    assert '<input type="hidden" name="view" value="partner-cut">' in page
+    page = client.get(f"/items?view={view}").text
+
+    assert ids(page) == ids(client.get("/items").text)
+    assert "Price drops" not in page and "Partner share review" not in page
+    assert "Mark reviewed" not in page
+    assert 'name="view"' not in page
 
 
-def test_the_partner_cut_view_says_when_there_is_nothing(client, db):
-    assert table_rows(client.get("/items?view=partner-cut").text) == [
-        ["No listed items to review."]]
+@pytest.mark.parametrize("action", ["price-reviewed", "partner-cut-reviewed"])
+def test_the_review_buttons_address_is_gone(client, db, action):
+    add_product(db, 1, 1)
 
-
-def test_partner_cut_offers_lowest_profit_first_and_once(client, db):
-    options = sort_options(client.get("/items?view=partner-cut").text)
-
-    assert [label for _, label, _ in options] == [
-        "Lowest profit", "Newest", "Waiting longest", "Price, highest first",
-        "Partner share, highest first", "Partner share, lowest first"]
-    assert [label for _, label, chosen in options if chosen] == ["Lowest profit"]
+    assert client.post(f"/products/1/{action}").status_code in (404, 405)

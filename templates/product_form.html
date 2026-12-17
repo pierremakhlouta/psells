@@ -15,7 +15,7 @@
   <a class="button-link" href="{{ keep(request, url_for('return_product_page', product_id=product.id)) }}">Return</a>
 </p>
 {% endif %}
-<p class="lead">Arrived {{ product.arrived_on or "before PSells recorded it" }}{% if product.listed %}, listed {{ product.listed_on or "before PSells recorded it" }}{% endif %}{% if product.price_reviewed_on %}, price last reviewed {{ product.price_reviewed_on }}{% endif %}.
+<p class="lead">Arrived {{ product.arrived_on or "before PSells recorded it" }}{% if product.listed %}, listed {{ product.listed_on or "before PSells recorded it" }}{% endif %}.
   Sold {{ product.quantity_sold }}, returned {{ product.quantity_returned }}.</p>
 <details class="how">
   <summary>How this works</summary>

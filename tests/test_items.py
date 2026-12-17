@@ -21,8 +21,7 @@ UNRESEARCHED = {"listed_price_cents": None, "retail_price_cents": None,
 
 
 @pytest.fixture
-def config(partner_rate, listing_minimum, stale_days, drop_room,
-           cut_review_cutoff):
+def config(partner_rate, listing_minimum, stale_days):
     """Every figure from the config file pinned at an invented value."""
 
 
@@ -139,7 +138,7 @@ def test_with_nothing_asked_it_lists_the_items_in_stock(db, config):
 @pytest.mark.parametrize("asked", [
     {"q": "belt"}, {"stage": "sold"}, {"stock": "all"},
     {"channel": "instagram"}, {"category": "Shoes"},
-    {"condition": "Brand new"}, {"view": "price-drops"},
+    {"condition": "Brand new"},
 ])
 def test_any_search_or_filter_drops_the_in_stock_default(db, config, asked):
     a_shop(db)
@@ -313,7 +312,7 @@ def test_filters_combine(db, config):
 
 @pytest.mark.parametrize("asked", [
     {"stage": "bogus"}, {"stock": "some"}, {"channel": "tiktok"},
-    {"view": "x"}, {"sort": "random"},
+    {"sort": "random"},
 ])
 def test_an_unknown_value_is_ignored(db, config, asked):
     a_shop(db)
@@ -324,32 +323,7 @@ def test_an_unknown_value_is_ignored(db, config, asked):
     assert ids(result) == ids(psells.items(db))
 
 
-# Price drops and the chips ------------------------------------------------------
-
-def a_shop_with_drops(db):
-    add_product(db, 1, 1, listed_price_cents=9000, listed_on=date(2026, 1, 1))
-    add_product(db, 2, 1, listed_price_cents=19000, listed_on=date(2026, 1, 1))
-    # Listed today: not waiting long enough to be a price drop.
-    add_product(db, 3, 1, listed_price_cents=9000, listed_on=psells.today(db))
-
-
-def test_the_price_drops_view_is_price_drops_in_its_order(db, config):
-    a_shop_with_drops(db)
-
-    result = psells.items(db, view="price-drops")
-
-    assert ids(result) == [d["product"]["id"] for d in psells.price_drops(db)]
-    assert ids(result) == [2, 1]
-    assert result["rows"][0]["drop"] == psells.price_drops(db)[0]
-
-
-def test_a_row_off_the_price_drops_list_has_no_drop(db, config):
-    a_shop_with_drops(db)
-
-    rows = {row["product"]["id"]: row for row in psells.items(db)["rows"]}
-
-    assert rows[3]["drop"] is None
-
+# The chips ------------------------------------------------------
 
 def test_the_chips_count_what_each_quick_view_shows(db, config):
     a_shop(db)
@@ -361,14 +335,10 @@ def test_the_chips_count_what_each_quick_view_shows(db, config):
         "needs-photos": len(ids(psells.items(db, stage="needs-photos"))),
         "ready": len(ids(psells.items(db, stage="ready"))),
         "listed": len(ids(psells.items(db, stage="listed"))),
-        "price-drops": len(ids(psells.items(db, view="price-drops"))),
-        "partner-cut": len(ids(psells.items(db, view="partner-cut"))),
         "instagram-not-website": len(ids(
             psells.items(db, channel="instagram-not-website"))),
         "not-website": len(ids(psells.items(db, channel="not-website"))),
     }
-    assert chips["price-drops"] == len(psells.price_drops(db)) > 0
-    assert chips["partner-cut"] == len(psells.partner_cut_review(db)) > 0
 
 
 def test_the_chips_do_not_change_with_the_filters(db, config):
@@ -435,27 +405,6 @@ def test_partner_share_sorts_with_unknown_last(db, config, sort,
     assert 0 in known
 
 
-def test_a_partner_share_sort_overrides_the_partner_cut_order(db, config):
-    # Shares $40, $60 and $20; profits $50, $30 and $70.
-    add_product(db, 1, 1, retail_price_cents=10000)
-    add_product(db, 2, 1, retail_price_cents=15000)
-    add_product(db, 3, 1, retail_price_cents=5000)
-
-    assert ids(psells.items(db, view="partner-cut")) == [2, 1, 3]
-    assert ids(psells.items(db, view="partner-cut", sort="share-high")) == [
-        2, 1, 3]
-    assert ids(psells.items(db, view="partner-cut", sort="share-low")) == [
-        3, 1, 2]
-
-
-def test_a_sort_asked_for_overrides_the_price_drops_order(db, config):
-    a_shop_with_drops(db)
-
-    assert ids(psells.items(db, view="price-drops", sort="newest")) == [2, 1]
-    assert ids(psells.items(db, view="price-drops", sort="waiting")) == [1, 2]
-
-
-
 # Returned items stay out of sight ---------------------------------------------
 #
 # An item whose every unit went back to the partner is done with. It is left
@@ -467,8 +416,7 @@ def test_a_returned_item_is_in_no_view_unless_returned_is_asked_for(db, config):
 
     for asked in [{}, {"stock": "all"}, {"stock": "out"}, {"q": "product"},
                   {"category": "Shoes"}, {"condition": "Brand new"},
-                  {"channel": "instagram"}, {"sort": "waiting"},
-                  {"view": "price-drops"}]:
+                  {"channel": "instagram"}, {"sort": "waiting"}]:
         assert 6 not in ids(psells.items(db, **asked)), asked
 
     assert ids(psells.items(db, stage="returned")) == [6]

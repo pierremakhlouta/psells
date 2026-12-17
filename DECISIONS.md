@@ -62,6 +62,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [An item opened from Items goes back to its view](#an-item-opened-from-items-goes-back-to-its-view)
 - [An item waits from its listing; the off-the-website views show listed items](#an-item-waits-from-its-listing)
 - [A one-time list to ask the partner for a lower share](#a-one-time-list-to-ask-for-a-lower-partner-share)
+- [The Price drops and Partner share review lists are removed](#the-review-lists-are-removed)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -1041,6 +1042,7 @@ readable; they are in its history in git, up to commit 7ecee20.
   problem is never hidden.
   *This replaces the stages of "An item arrives before it is researched".*
   *Later replaced, in part: [One Items page replaces four lists](#one-items-page-replaces-four-lists).*
+  *Later replaced, in whole or in part: [The Price drops and Partner share review lists are removed](#the-review-lists-are-removed).*
 
 - <a id="the-agents-scan-does-not-hold-back-a-deploy"></a>**The agent's scan does not hold back a deploy.**
   On 11 November 2026 the weekly scan of Alloy v1.21.1 found a critical flaw,
@@ -1238,3 +1240,19 @@ readable; they are in its history in git, up to commit 7ecee20.
   a tick, so "look again after so many days", which Pierre may want later,
   needs no second migration. The pages say partner share, never cut, as
   everywhere else; the code's names say cut.
+  *Later replaced, in whole or in part: [The Price drops and Partner share review lists are removed](#the-review-lists-are-removed).*
+
+- <a id="the-review-lists-are-removed"></a>**The Price drops and Partner share review lists are removed.**
+  Pierre's call, 17 December 2026: he no longer wants either list. Their
+  views, chips, Mark reviewed buttons and routes, the Home page's Price
+  drops count, the old /price-drops address (now a 404) and the config
+  readers for `price_drop_minimum_room_cents` and
+  `partner_cut_review_profit_cents` are gone, and the Items page has no
+  view filter left, so an old ?view= address shows the default list.
+  `stale_listing_days` stays: Not selling still uses it. Of three options
+  (hide the lists only; remove the code and keep the columns; remove the
+  code and drop the columns), Pierre chose the second: price_reviewed_on
+  and partner_cut_reviewed_on stay as they were, with their dates, so
+  nothing is lost and bringing a list back needs no migration, but no save
+  writes them any more, not even a new price or partner share on a listed
+  item.

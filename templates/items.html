@@ -30,22 +30,11 @@
 </label>
 {% endmacro %}
 
-{#- A row's button, if it has one: Mark reviewed in the Price drops and
-    Partner share review views, Post on website for an item off the site only for want of its tick. Placed
-    twice, under the name for narrow screens and in the last column for
+{#- A row's button, if it has one: Post on website for an item off the site
+    only for want of its tick. Placed twice, under the name for narrow screens and in the last column for
     wide ones; CSS shows one (base.html). -#}
 {% macro row_button(row, product) %}
-{%- if price_drops %}
-<form class="inline" action="{{ url_for('price_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
-  {{ form_token() }}
-  <button type="submit">Mark reviewed</button>
-</form>
-{%- elif partner_cut %}
-<form class="inline" action="{{ url_for('partner_cut_reviewed_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
-  {{ form_token() }}
-  <button type="submit">Mark reviewed</button>
-</form>
-{%- elif website_reasons_shown and row.can_put_on_website %}
+{%- if website_reasons_shown and row.can_put_on_website %}
 <form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
   {{ form_token() }}
   <button type="submit">Post on website</button>
@@ -62,17 +51,6 @@
     or filter shows every item that matches, sold and returned ones too. Type
     an ID, such as 42 or #42, to go straight to that item. Click anywhere on a
     row to open the item; sell and return from its page.</p>
-  <p>Price drops are listed items that have waited long enough to count as
-    not selling, or since before PSells recorded listing dates, and whose
-    price has room to come down. The break-even price is the partner share:
-    sold at it, an item makes nothing and loses nothing. The room is the
-    price less that; items with little room are left out. Mark reviewed takes
-    an item off the list, as a change of its price does, until it has waited as
-    long again.</p>
-  <p>Partner share review lists the listed items in stock with the
-    partner share and the profit left at the current price, lowest profit
-    first, to ask the partner about a lower share. Mark reviewed takes an item off the
-    list for good, as a change of its partner share does.</p>
   <p>Not on website lists the listed items the website does not show, and
     why; On Instagram, not website lists those of them on Instagram. An item
     is on the website once Post on website is selected and it is listed, in
@@ -95,20 +73,11 @@
 {% if paid %}
 <p class="notice" role="status">Recorded a payment of {{ paid.amount_cents|money }} dated {{ paid.date }}.</p>
 {% endif %}
-{% if reviewed %}
-<p class="notice" role="status">Marked reviewed: off the list until it has
-  gone as long again without selling.</p>
-{% endif %}
-{% if cut_reviewed %}
-<p class="notice" role="status">Marked reviewed: off this list.</p>
-{% endif %}
 {% if put_on_website %}
 <p class="notice" role="status">{{ put_on_website.name }} is set to post on the website.{% if syncs %} It goes live within about 30 seconds.{% endif %}</p>
 {% endif %}
 {% if saved %}
-<p class="notice" role="status">Saved {{ saved.name }}.{% if price_drops %} A new
-  price counts as reviewing the item, so it is off the list until it has gone
-  as long again without selling.{% endif %}</p>
+<p class="notice" role="status">Saved {{ saved.name }}.</p>
 {% endif %}
 
 <ul class="chips" aria-label="Quick views">
@@ -130,20 +99,15 @@
   {{ plain_select("category", "Category", categories, "Any", filters.category) }}
   {{ plain_select("condition", "Condition", conditions, "Any", filters.condition) }}
   {#- Each order once: Newest is the default and is chosen when none was
-      asked for; the Price drops view's own default, most room first, is the
-      empty choice there. -#}
+      asked for. -#}
   <label class="filter">
     <span>Sort</span>
     <select name="sort">
-      {% if price_drops %}<option value=""{% if not filters.sort %} selected{% endif %}>Most room to drop</option>{% endif %}
-      {% if partner_cut %}<option value=""{% if not filters.sort %} selected{% endif %}>Lowest profit</option>{% endif %}
       {% for value, text in sort_choices.items() %}
-      <option value="{{ value }}"{% if filters.sort == value or (value == "newest" and not filters.sort and not price_drops and not partner_cut) %} selected{% endif %}>{{ text }}</option>
+      <option value="{{ value }}"{% if filters.sort == value or (value == "newest" and not filters.sort) %} selected{% endif %}>{{ text }}</option>
       {% endfor %}
     </select>
   </label>
-  {% if price_drops %}<input type="hidden" name="view" value="price-drops">{% endif %}
-  {% if partner_cut %}<input type="hidden" name="view" value="partner-cut">{% endif %}
   <div class="filter-actions">
     <button type="submit">Apply</button>
     {% if filtered or filters.sort not in ("", "newest") %}<a href="{{ url_for('items_page') }}">Clear</a>{% endif %}
@@ -168,15 +132,7 @@
       <th class="num">Price</th>
       <th class="num">Partner share</th>
       <th class="num">Waiting</th>
-      {% if website_reasons_shown %}<th>Not on website</th><th class="wide-only"><span class="visually-hidden">Actions</span></th>{% elif not price_drops and not partner_cut %}<th>Still needs</th>{% endif %}
-      {% if price_drops %}
-      <th class="num">Room to drop</th>
-      <th class="wide-only"><span class="visually-hidden">Actions</span></th>
-      {% endif %}
-      {% if partner_cut %}
-      <th class="num">Profit</th>
-      <th class="wide-only"><span class="visually-hidden">Actions</span></th>
-      {% endif %}
+      {% if website_reasons_shown %}<th>Not on website</th><th class="wide-only"><span class="visually-hidden">Actions</span></th>{% else %}<th>Still needs</th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -185,7 +141,7 @@
     <tr id="item-{{ product.id }}">
       <td class="num">{{ product.id }}</td>
       <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}
-        {%- if price_drops or partner_cut or (website_reasons_shown and row.can_put_on_website) %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
+        {%- if website_reasons_shown and row.can_put_on_website %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not set" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>
@@ -196,22 +152,14 @@
       {% if website_reasons_shown %}
       <td>{% for reason in row.website_reasons %}<span class="tag small">{{ reason }}</span> {% endfor %}</td>
       <td class="row-actions wide-only">{{ row_button(row, product) }}</td>
-      {% elif not price_drops and not partner_cut %}
+      {% else %}
       <td>{% for need in row.still_needs %}<span class="tag small">{{ need }}</span> {% endfor %}</td>
-      {% endif %}
-      {% if price_drops %}
-      <td class="num">{{ row.drop.room_cents|money }}</td>
-      <td class="row-actions wide-only">{{ row_button(row, product) }}</td>
-      {% endif %}
-      {% if partner_cut %}
-      <td class="num">{{ row.cut_review.profit_cents|money }}</td>
-      <td class="row-actions wide-only">{{ row_button(row, product) }}</td>
       {% endif %}
     </tr>
     {% else %}
     <tr>
-      <td colspan="{{ 11 if price_drops or partner_cut or website_reasons_shown else 10 }}" class="empty">
-        {%- if price_drops and not filters.q %}Nothing has sat long enough with room to come down.{% elif partner_cut and not filters.q %}No listed items to review.{% elif defaulted %}No items in stock.{% else %}No items match.{% endif -%}
+      <td colspan="{{ 11 if website_reasons_shown else 10 }}" class="empty">
+        {%- if defaulted %}No items in stock.{% else %}No items match.{% endif -%}
       </td>
     </tr>
     {% endfor %}

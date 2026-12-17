@@ -127,8 +127,8 @@ One row per product.
 | `listed_on`                 | date    | when Listed was ticked; emptied when it is unticked |
 | `listed`                    | boolean | ticked when the item is posted; needs a listed price |
 | `photos_required`           | boolean | whether it needs a photo before it is ready to list; false for every product from before 0004 |
-| `price_reviewed_on`         | date    | when its price was last reviewed on Price drops, by the button or a change of a listed item's price; empty until then |
-| `partner_cut_reviewed_on`   | date    | when its partner cut was reviewed on Partner share review, by the button or a change of a listed item's partner cut; empty until then |
+| `price_reviewed_on`         | date    | when its price was last reviewed on the former Price drops list; kept as stored, written by nothing since that list was removed on 17 December 2026 |
+| `partner_cut_reviewed_on`   | date    | when its partner cut was reviewed on the former Partner share review list; kept as stored, written by nothing since that list was removed on 17 December 2026 |
 | `version`                   | integer | raised by every save; a save made from an older version is refused |
 
 **ID allocation.** Every table's id comes from a sequence, which never hands out

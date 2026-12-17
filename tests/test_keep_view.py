@@ -9,7 +9,6 @@ import pytest
 
 import web
 from helpers import add_product, add_sale, form_data, forms, paragraphs
-from test_items import a_shop_with_drops
 
 VIEW = "q=boots&stage=listed&stock=in&category=Shoes&sort=price"
 
@@ -35,7 +34,9 @@ def posting_form(page, action_part):
     (VIEW, "q=boots&stage=listed&stock=in&category=Shoes&sort=price"),
     # Order and unknown or invalid values do not survive.
     ("sort=price&evil=1&stage=bogus&stock=in", "stock=in&sort=price"),
-    ("price-drops", "view=price-drops"),
+    # The review views are gone (17 December 2026): view no longer travels.
+    ("price-drops", ""),
+    ("view=price-drops&stock=in", "stock=in"),
     ("//evil.example/x", ""),
     ("https://evil.example/?q=1", ""),
 ])
@@ -187,22 +188,6 @@ def test_a_photo_deleted_keeps_the_view_on_the_items_page(client, db, photo_dir)
     cancel = re.search(r'<a href="([^"]*)">Cancel</a>', page).group(1)
 
     assert cancel.replace("&amp;", "&") == link + "#photos"
-
-
-# Reviewed ---------------------------------------------------------------------------
-
-def test_reviewed_goes_back_to_the_same_price_drops_view(client, db):
-    a_shop_with_drops(db)
-    view = "view=price-drops&category=Shoes&sort=price"
-    form = [f for f in forms(client.get("/items?" + view).text)
-            if "/products/2/price-reviewed" in f["action"]][0]
-
-    response = client.post(form["action"], data=form_data(form),
-                           follow_redirects=False)
-
-    assert response.headers["location"] == (
-        "http://testserver/items?category=Shoes&view=price-drops&sort=price"
-        "&done=reviewed")
 
 
 def test_the_row_come_back_to_clears_the_headings_and_is_marked(client, db):

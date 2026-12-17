@@ -25,7 +25,6 @@
   </dl>
   <dl>
     <div><dt><a href="{{ url_for('items_page').include_query_params(stage='listed', sort='waiting') }}">Not selling</a></dt><dd class="num">{{ summary.not_selling }}</dd></div>
-    <div><dt><a href="{{ url_for('items_page').include_query_params(view='price-drops') }}">Price drops</a></dt><dd class="num">{{ summary.price_drops }}</dd></div>
     <div><dt><a href="{{ url_for('payments_history_page') }}">Balance owing</a></dt><dd class="num">{{ summary.balance_owing_cents|money }}</dd></div>
   </dl>
 </section>

@@ -125,7 +125,7 @@ def put_on_website_submit(request: Request, connection: Connection,
 # good, and these may change again. The search and the notices a form leaves
 # are carried along; nothing else in the old address is.
 
-CARRIED = ("q", "sold", "returned", "paid", "done")
+CARRIED = ("q", "sold", "returned", "paid")
 
 
 def moved(request, **view):
@@ -151,11 +151,6 @@ def pipeline_moved(request: Request):
 @router.get("/out-of-stock")
 def out_of_stock_moved(request: Request):
     return moved(request, stock="out")
-
-
-@router.get("/price-drops")
-def price_drops_moved(request: Request):
-    return moved(request, view="price-drops")
 
 
 @router.get("/products/go")
@@ -230,8 +225,6 @@ ITEM_CHIPS = (
     ("Needs photos", {"stage": "needs-photos"}, "needs-photos"),
     ("Ready to list", {"stage": "ready"}, "ready"),
     ("Listed", {"stage": "listed"}, "listed"),
-    ("Price drops", {"view": "price-drops"}, "price-drops"),
-    ("Partner share review", {"view": "partner-cut"}, "partner-cut"),
     ("On Instagram, not website", {"channel": "instagram-not-website"},
      "instagram-not-website"),
     ("Not on website", {"channel": "not-website"}, "not-website"),
@@ -251,12 +244,11 @@ ITEM_SORT_LABELS = {"newest": "Newest", "waiting": "Waiting longest",
 @router.get("/items", response_class=HTMLResponse)
 def items_page(request: Request, connection: Connection, q: str = "",
                stage: str = "", stock: str = "", channel: str = "",
-               category: str = "", condition: str = "", view: str = "",
-               sort: str = "", sold: str = "", returned: str = "",
-               paid: str = "", done: str = "", saved: str = "",
-               website: str = ""):
+               category: str = "", condition: str = "", sort: str = "",
+               sold: str = "", returned: str = "", paid: str = "",
+               saved: str = "", website: str = ""):
     """Every item, searched and filtered: the one list that replaces In
-    stock, Pipeline, Out of stock and Price drops.
+    stock, Pipeline and Out of stock.
 
     The list, the counts and the choices are psells.items'; nothing is
     worked out here. A search that is an item's bare ID goes straight to
@@ -264,15 +256,15 @@ def items_page(request: Request, connection: Connection, q: str = "",
     be bookmarked, and the page runs no script.
 
     sold and returned are the id of an item just sold or returned, paid the
-    id of a payment just recorded, and done a fixed word after a price was
-    reviewed or an edit from the Price drops view saved: each carried by the
+    id of a payment just recorded, saved that of an item just saved and
+    website that of an item just put on the website: each carried by the
     redirect after a form. Each is matched against what exists, so a typed
     ?sold=abc, or an id that is no item's, shows nothing rather than an
     error or a false message.
     """
     found = psells.items(connection, q=q, stage=stage, stock=stock,
                          channel=channel, category=category,
-                         condition=condition, view=view, sort=sort)
+                         condition=condition, sort=sort)
 
     if found["jump"] is not None:
         return RedirectResponse(
@@ -308,8 +300,6 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "stock_choices": ITEM_STOCK_LABELS,
         "channel_choices": ITEM_CHANNEL_LABELS,
         "sort_choices": ITEM_SORT_LABELS,
-        "price_drops": filters["view"] == "price-drops",
-        "partner_cut": filters["view"] == "partner-cut",
         "website_reasons_shown": filters["channel"] in (
             "instagram-not-website", "not-website"),
         "filtered": not found["defaulted"],
@@ -319,8 +309,6 @@ def items_page(request: Request, connection: Connection, q: str = "",
         "out_of_stock_href": base.include_query_params(stock="out"),
         "paid": next((payment for payment in psells.all_payments(connection)
                       if str(payment["id"]) == paid), None) if paid else None,
-        "reviewed": done == "reviewed",
-        "cut_reviewed": done == "cut-reviewed",
         "saved": saved_item,
         "put_on_website": ticked_item,
         # The demo never syncs, so its notice says nothing about a sync.
@@ -341,38 +329,6 @@ def home_page(request: Request, connection: Connection):
         # The public demo never syncs, so it has no line to show.
         "website": None if is_demo() else psells.website_sync_status(connection),
     })
-
-
-@router.post("/products/{product_id:int}/price-reviewed",
-             response_class=HTMLResponse)
-def price_reviewed_submit(request: Request, connection: Connection,
-                          product_id: int):
-    """Take an item off the Price drops list until it has gone another
-    stale_listing_days without selling, and go back to the list."""
-    if not psells.mark_price_reviewed(connection, product_id):
-        return not_found(request, product_id)
-
-    return RedirectResponse(
-        items_return(request, came_from(request) or "view=price-drops",
-                     done="reviewed"),
-        status_code=303,
-    )
-
-
-@router.post("/products/{product_id:int}/partner-cut-reviewed",
-             response_class=HTMLResponse)
-def partner_cut_reviewed_submit(request: Request, connection: Connection,
-                                product_id: int):
-    """Take an item off the Partner cut review list for good, and go back to
-    the list."""
-    if not psells.mark_partner_cut_reviewed(connection, product_id):
-        return not_found(request, product_id)
-
-    return RedirectResponse(
-        items_return(request, came_from(request) or "view=partner-cut",
-                     done="cut-reviewed"),
-        status_code=303,
-    )
 
 
 # The history pages -----------------------------------------------------------
@@ -483,18 +439,15 @@ def more_details_open(values, problems, photo_problem):
 # the way back is always /items, so the address cannot send anyone elsewhere.
 
 ITEM_VIEW_KEYS = ("q", "stage", "stock", "channel", "category", "condition",
-                  "view", "sort")
+                  "sort")
 
 
 def item_view(raw):
     """The Items view in a ?back=: its known filters with valid values, as a
     query in a fixed order; "" for the default view; None when there is no
-    back at all, for an item opened some other way. The word price-drops,
-    which these addresses carried before 28 November 2026, is that view."""
+    back at all, for an item opened some other way."""
     if raw is None:
         return None
-    if raw == "price-drops":
-        raw = "view=price-drops"
     asked = {key: value for key, value in urllib.parse.parse_qsl(raw)
              if key in ITEM_VIEW_KEYS}
     filters = psells.item_filters(**asked)

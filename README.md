@@ -170,8 +170,8 @@ is under **How this works**.
   channel (on Instagram, on the website, on Instagram and not on the
   website, not on the website), category and condition, with a sort by newest, waiting longest,
   price, or partner share (highest or lowest first, unknown last). Quick views above the table, each with its count: Needs photos,
-  Ready to list, Listed, **Price drops**, **Partner share review**,
-  **On Instagram, not website** and **Not on website**. The
+  Ready to list, Listed, **On Instagram, not website** and **Not on
+  website**. The
   filters are a plain form, so every view is an address that can be
   bookmarked. A row shows the item's stage in its own colour, what it still
   needs, its price and partner share and how long it has waited since it
@@ -181,23 +181,8 @@ is under **How this works**.
   anywhere on a row opens the item, and whatever is done there (save,
   cancel, sell, return, delete) comes back to the same view, search,
   filters and sort included, at that item's row. The old addresses (`/`, `/pipeline`,
-  `/out-of-stock`, `/price-drops`) open the matching view.
-- **Price drops** (a view of Items): listed items that have sat at least
-  `stale_listing_days`, or since before PSells recorded listing dates, whose
-  price has room to come down above their break-even price, the partner
-  share; most room first, and items with no more room than
-  `price_drop_minimum_room_cents` in `data/config.json` are left out.
-  **Mark reviewed**, or changing an item's price, takes it off the list until it
-  has gone `stale_listing_days` again without selling.
-  On a phone, and wherever the table scrolls sideways, a row's button is
-  under the item's name.
-- **Partner share review** (a view of Items): the listed items in stock
-  with a known partner share, each with its partner share and the profit
-  left at its current price, lowest profit first, to ask the partner about
-  a lower share. With `partner_cut_review_profit_cents` set in
-  `data/config.json`, only items whose profit is under it are listed;
-  unset, every one is. **Mark reviewed**, or changing a listed item's
-  partner share, takes it off the list for good.
+  `/out-of-stock`) open the matching view. On a phone, and wherever the
+  table scrolls sideways, a row's button is under the item's name.
 - **Not on website** and **On Instagram, not website** (views of Items): the
   listed items in stock that the public website does not show, all of them
   or those on Instagram, each with why: not selected or no photo (the

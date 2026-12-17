@@ -428,8 +428,6 @@ def test_an_edit_of_a_sold_out_item_stays_on_its_page(client, db):
     ("/pipeline", "/items?stock=in&sort=waiting"),
     ("/out-of-stock", "/items?stock=out"),
     ("/out-of-stock?q=bag", "/items?stock=out&q=bag"),
-    ("/price-drops", "/items?view=price-drops"),
-    ("/price-drops?done=reviewed", "/items?view=price-drops&done=reviewed"),
     ("/products/go?id=%2342", "/items?q=%2342"),
     # Nothing but the search and the notices is carried.
     ("/?x=1&missing=yes", "/items?stock=in"),
@@ -439,6 +437,11 @@ def test_each_old_address_goes_to_the_matching_items_view(client, old, new):
 
     assert response.status_code == 302
     assert response.headers["location"] == "http://testserver" + new
+
+
+def test_the_price_drops_address_is_gone(client):
+    """Price drops was removed (Pierre, 17 December 2026)."""
+    assert client.get("/price-drops", follow_redirects=False).status_code == 404
 
 
 def test_an_old_go_to_id_still_opens_the_item(client, db):
@@ -2605,31 +2608,6 @@ def product_form_in_add(html):
     return form
 
 
-# Price drops ----------------------------------------------------------------------
-
-def test_the_price_drops_view_shows_what_price_drops_finds(client, db):
-    add_product(db, 1, quantity_received=1, name="Old Boots")
-    # $25.00 of room, no more than the invented least: left out.
-    add_product(db, 2, quantity_received=1, name="Tight", listed_price_cents=6500)
-
-    page = client.get("/items?view=price-drops")
-
-    assert page.status_code == 200
-    assert "<th class=\"num\">Room to drop</th>" in page.text
-    assert table_rows(page.text) == [
-        # Mark reviewed under the name too, shown there on narrow screens.
-        ["1", "Old Boots Mark reviewed", "Shoes", "Brand new", "Listed", "1",
-         "$90.00", "$40.00", "Unknown", "$50.00", "Mark reviewed"]]
-    assert [psells.format_cents(d["room_cents"])
-            for d in psells.price_drops(db)] == ["$50.00"]
-
-
-def test_the_price_drops_view_says_when_there_is_nothing(client, db):
-    rows = table_rows(client.get("/items?view=price-drops").text)
-
-    assert rows == [["Nothing has sat long enough with room to come down."]]
-
-
 # Generate listing -----------------------------------------------------------------
 
 def generated_boxes(html):
@@ -2790,8 +2768,8 @@ def test_home_shows_what_needs_doing_and_this_month(client, db):
         ("stage=in-progress", "In progress"),
         ("stage=needs-photos", "Needs photos"),
         ("stage=ready", "Ready to list"),
-        ("stage=listed&amp;sort=waiting", "Not selling"),
-        ("view=price-drops", "Price drops")]
+        ("stage=listed&amp;sort=waiting", "Not selling")]
+    assert "Price drops" not in page
 
 
 def test_the_home_figures_are_home_summarys(client, db):
@@ -2800,7 +2778,7 @@ def test_the_home_figures_are_home_summarys(client, db):
     summary = psells.home_summary(db)
     shown = figures(client.get("/home").text)
 
-    assert shown["Price drops"] == str(summary["price_drops"])
+    assert "price_drops" not in summary
     assert shown["Profit"] == psells.format_cents(summary["month"]["profit_cents"])
 
 
@@ -2932,34 +2910,6 @@ def test_a_box_with_a_problem_is_never_hidden(client, db):
     assert ".only-percent:not(.has-error)" in style
 
 
-def test_reviewed_takes_an_item_off_the_price_drops_view(client, db):
-    add_product(db, 1, quantity_received=1, name="Old Boots")
-    form = [f for f in forms(client.get("/items?view=price-drops").text)
-            if "/price-reviewed" in f["action"]][0]
-
-    response = client.post(form["action"], data=form_data(form),
-                           follow_redirects=False)
-
-    assert response.status_code == 303
-    assert response.headers["location"] == (
-        "http://testserver/items?view=price-drops&done=reviewed")
-    page = client.get(response.headers["location"]).text
-    assert paragraphs(page, "notice")[0][0].startswith("Marked reviewed")
-    assert table_rows(page) == [
-        ["Nothing has sat long enough with room to come down."]]
-    assert ("price last reviewed " + str(psells.today(db))) in client.get(
-        "/products/1/edit").text
-
-
-def test_reviewing_an_item_that_does_not_exist_is_a_404(client, db):
-    assert client.post("/products/9/price-reviewed").status_code == 404
-
-
-def test_a_notice_word_not_known_on_price_drops_shows_nothing(client, db):
-    assert paragraphs(client.get("/items?view=price-drops&done=<b>x</b>").text,
-                      "notice") == []
-
-
 # An ID in the search box ----------------------------------------------------------
 
 @pytest.mark.parametrize("typed", ["5", " 5 ", "#5"])
@@ -2997,41 +2947,8 @@ def test_only_a_bare_number_that_is_no_items_id_says_so(client, db, typed, says)
     assert "<b>5</b>" not in page
 
 
-# Back to Price drops after an edit -------------------------------------------------
-
-def test_an_edit_opened_from_price_drops_goes_back_there(client, db):
-    add_product(db, 1, quantity_received=1, name="Old Boots")
-    page = client.get("/items?view=price-drops").text
-    assert ('href="http://testserver/products/1/edit?back=view%3Dprice-drops"'
-            in page)
-
-    form = edit_form_at(client, "/products/1/edit?back=view%3Dprice-drops")
-    assert form["action"].endswith("/products/1/edit?back=view%3Dprice-drops")
-    data = form_data(form)
-    data["listed_price"] = "80.00"
-    response = client.post(form["action"], data=data, follow_redirects=False)
-
-    assert response.status_code == 303
-    assert response.headers["location"] == (
-        "http://testserver/items?view=price-drops&saved=1#item-1")
-    after = client.get(response.headers["location"]).text
-    assert paragraphs(after, "notice")[0][0].startswith(
-        "Saved Old Boots. A new price counts as reviewing")
-    assert stored(db)["listed_price_cents"] == 8000
-
-
-def test_cancel_goes_back_to_price_drops_too(client, db):
-    """The old word back=price-drops, in an address kept from before, too."""
-    add_product(db, 1, quantity_received=1)
-
-    for back in ("price-drops", "view%3Dprice-drops"):
-        page = client.get(f"/products/1/edit?back={back}").text
-
-        assert ('<a href="http://testserver/items?view=price-drops#item-1">'
-                'Cancel</a>') in page
-
-
-@pytest.mark.parametrize("back", ["", "elsewhere", "https://example.com"])
+@pytest.mark.parametrize("back", ["", "elsewhere", "https://example.com",
+                                  "price-drops", "view%3Dprice-drops"])
 def test_any_other_back_leads_to_the_default_items_view_and_nowhere_else(
         client, db, back):
     """A back of no known filter is the Items page as it opens; it can never
@@ -3051,34 +2968,3 @@ def edit_form_at(client, path):
     (form,) = [form for form in forms(client.get(path).text)
                if form["method"] == "post" and "/edit" in form["action"]]
     return form
-
-
-# Partner cut review -------------------------------------------------------------
-
-def test_reviewed_takes_an_item_off_the_partner_cut_view(client, db):
-    add_product(db, 1, quantity_received=1, name="Old Boots")
-    form = [f for f in forms(client.get("/items?view=partner-cut").text)
-            if "/partner-cut-reviewed" in f["action"]][0]
-
-    response = client.post(form["action"], data=form_data(form),
-                           follow_redirects=False)
-
-    assert response.status_code == 303
-    assert response.headers["location"] == (
-        "http://testserver/items?view=partner-cut&done=cut-reviewed")
-    page = client.get(response.headers["location"]).text
-    assert paragraphs(page, "notice")[0][0].startswith("Marked reviewed")
-    assert table_rows(page) == [["No listed items to review."]]
-    assert db.execute("SELECT partner_cut_reviewed_on AS d FROM products "
-                      "WHERE id = 1").fetchone()["d"] == psells.today(db)
-
-
-def test_reviewing_the_cut_of_an_item_that_does_not_exist_is_a_404(client, db):
-    assert client.post("/products/9/partner-cut-reviewed").status_code == 404
-
-
-def test_the_partner_cut_notice_says_the_item_is_off_for_good(client, db):
-    page = client.get("/items?view=partner-cut&done=cut-reviewed").text
-
-    assert [text for text, _ in paragraphs(page, "notice")] == [
-        "Marked reviewed: off this list."]

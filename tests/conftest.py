@@ -195,25 +195,6 @@ def stale_days(monkeypatch):
 
 
 @pytest.fixture
-def drop_room(monkeypatch):
-    """Pin the least room shown on the price drops page at an invented
-    $25.00, for partner_rate's reasons."""
-    monkeypatch.setattr(psells, "price_drop_minimum_room_cents", lambda: 2500)
-
-    return 2500
-
-
-@pytest.fixture
-def cut_review_cutoff(monkeypatch):
-    """Set no cutoff for the Partner cut review list, as Pierre has not
-    chosen one yet: every listed item shows. A test of the cutoff pins an
-    invented one of its own."""
-    monkeypatch.setattr(psells, "partner_cut_review_profit_cents", lambda: None)
-
-    return None
-
-
-@pytest.fixture
 def photo_dir(monkeypatch, tmp_path):
     """Keep photos in a folder of this test's own, never in data/photos."""
     folder = tmp_path / "photos"
@@ -243,8 +224,7 @@ def answers(monkeypatch):
 
 
 @pytest.fixture
-def client(db, partner_rate, listing_minimum, stale_days, drop_room,
-           cut_review_cutoff, photo_dir):
+def client(db, partner_rate, listing_minimum, stale_days, photo_dir):
     """A logged-in test client whose requests run against the test database.
 
     It calls the application directly rather than opening a socket, and swaps
@@ -278,15 +258,14 @@ def client(db, partner_rate, listing_minimum, stale_days, drop_room,
 
 
 @pytest.fixture
-def anonymous(db, partner_rate, listing_minimum, stale_days, drop_room,
-              cut_review_cutoff):
+def anonymous(db, partner_rate, listing_minimum, stale_days):
     """A test client with no session, over https as the browser is.
 
     For the login page and for proving that everything else refuses. Every
     figure from the config file is pinned, as for client: a test here that
     logs in and opens a page reads them too, and without the pins it read
     the Mac's own data/config.json, which CI does not have (found 28
-    November 2026, when /items began to ask for the price drops).
+    November 2026, when /items began to ask for a config figure).
     """
     api.app.dependency_overrides[dependencies.get_connection] = lambda: db
 
