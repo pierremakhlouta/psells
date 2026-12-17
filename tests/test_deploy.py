@@ -833,3 +833,20 @@ def test_the_partner_cut_probe_tells_a_database_before_0007_from_one_after(db):
         "exists"] is False
     # The test database is schema.sql whole, so it has it.
     assert db.execute(probe).fetchone()["exists"] is True
+
+
+def test_the_keep_off_probe_tells_a_database_before_0008_from_one_after(db):
+    probe = re.search(r'^migrate 0008_keep_off_website\.sql "(.+)"$',
+                      migrations_block(), re.M).group(1)
+    with open(os.path.join(psells.PROJECT_DIR, "schema.sql")) as source:
+        schema = source.read()
+
+    db.execute("CREATE SCHEMA before_0008")
+    db.execute("SET LOCAL search_path TO before_0008")
+    db.execute(schema.split("-- Keep off website ---")[0])
+    db.execute("SET LOCAL search_path TO public")
+
+    assert db.execute(probe.replace("'public'", "'before_0008'")).fetchone()[
+        "exists"] is False
+    # The test database is schema.sql whole, so it has it.
+    assert db.execute(probe).fetchone()["exists"] is True

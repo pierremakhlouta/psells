@@ -63,6 +63,7 @@ readable; they are in its history in git, up to commit 7ecee20.
 - [An item waits from its listing; the off-the-website views show listed items](#an-item-waits-from-its-listing)
 - [A one-time list to ask the partner for a lower share](#a-one-time-list-to-ask-for-a-lower-partner-share)
 - [The Price drops and Partner share review lists are removed](#the-review-lists-are-removed)
+- [An item can be kept off the website on purpose](#an-item-can-be-kept-off-the-website-on-purpose)
 - [The home-screen icon is served; the app is not](#the-home-screen-icon-is-served-the-app-is-not)
 
 ### Security and the login
@@ -1256,3 +1257,19 @@ readable; they are in its history in git, up to commit 7ecee20.
   nothing is lost and bringing a list back needs no migration, but no save
   writes them any more, not even a new price or partner share on a listed
   item.
+
+- <a id="an-item-can-be-kept-off-the-website-on-purpose"></a>**An item can be kept off the website on purpose.**
+  From real use, 17 December 2026. Some items Pierre sells on Facebook
+  only, never on Instagram or the website, and they sat on the Not on
+  website list for good. Every row of the two off-the-website views now has
+  Keep off website, which marks the item (keep_off_website, migration 0008)
+  and takes it out of both views and their counts; it stays an item like
+  any other everywhere else. Of three options (a keep-off flag whose undo is
+  a tick on the item's page and which Post on website clears; the same flag
+  with the two ticks independent; a Facebook-only channel tick), Pierre
+  chose the first: the flag says what he means about the website without
+  naming the place he sells it. The button also unticks Post on website, his
+  choice too, so an item ticked but missing a photo cannot go live once the
+  photo is added. Either way an item is never both, and a CHECK in the
+  database holds that: put_on_website and a save with Post on website ticked
+  clear the flag, and a save that ticks both posts it on the website.

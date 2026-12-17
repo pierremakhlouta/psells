@@ -190,12 +190,16 @@ is under **How this works**.
   website sync also needs an item listed and in stock, which these views
   already are).
   An item off the site only for want of its tick has **Post on website**,
-  which ticks it; the sync sends it within about 30 seconds.
+  which ticks it; the sync sends it within about 30 seconds. Every row has
+  **Keep off website**, for an item sold elsewhere only (Facebook, say): it
+  unticks Post on website and takes the item off both views for good. The
+  **Keep off website** tick on the item's page shows it and undoes it, and
+  ticking Post on website clears it.
 - **An item's page**: **Sell** and **Return** while it has a unit left, its
   partner share and its profit at its price, flagged **Not worth listing**
   under the minimum in `data/config.json` (`minimum_listing_profit_cents`),
   and its form in sections: Basics, Pricing, Where it's listed (Listed,
-  Instagram and Website together, with whether the item as saved is on the
+  Instagram, Website and Keep off website together, with whether the item as saved is on the
   website and if not why), Listing text, Private notes and Photos. Photos
   are added up to ten at a time with Save changes, from a phone or a
   computer, and can be seen, downloaded one by one or as a zip, and

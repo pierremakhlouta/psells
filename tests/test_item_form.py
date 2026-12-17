@@ -47,7 +47,7 @@ def test_each_field_is_in_its_section(client, db):
         "partner_share_mode", "partner_share_percent", "partner_share_amount",
         "listed_price"]
     assert section_of(page, "Where it's listed") == [
-        "listed", "on_instagram", "on_website"]
+        "listed", "on_instagram", "on_website", "keep_off_website"]
     assert section_of(page, "Listing text") == ["details"]
     assert section_of(page, "Private notes") == ["notes"]
     assert section_of(page, "Photos") == ["photos"]

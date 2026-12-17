@@ -154,6 +154,12 @@
       <label for="on_website">Post on website</label>
       {% if errors.on_website %}<p class="error">{{ errors.on_website }}</p>{% endif %}
     </div>
+    <div class="field check wide{% if errors.keep_off_website %} has-error{% endif %}">
+      <input type="checkbox" id="keep_off_website" name="keep_off_website" value="yes"
+             {%- if values.keep_off_website == "yes" %} checked{% endif %}>
+      <label for="keep_off_website">Keep off website</label>
+      {% if errors.keep_off_website %}<p class="error">{{ errors.keep_off_website }}</p>{% endif %}
+    </div>
     {#- website_reasons is psells.website_reasons for the item as saved, the
         same four conditions the sync sends by. -#}
     {% if website_reasons is not none %}

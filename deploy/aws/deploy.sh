@@ -261,6 +261,7 @@ migrate() {
 }
 migrate 0006_website.sql "SELECT to_regclass('public.website_sync_status') IS NOT NULL"
 migrate 0007_partner_cut_review.sql "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'partner_cut_reviewed_on')"
+migrate 0008_keep_off_website.sql "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'keep_off_website')"
 
 echo "== stack"
 # Pulls the image if the server does not have it yet; builds nothing.

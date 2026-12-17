@@ -30,14 +30,21 @@
 </label>
 {% endmacro %}
 
-{#- A row's button, if it has one: Post on website for an item off the site
-    only for want of its tick. Placed twice, under the name for narrow screens and in the last column for
+{#- A row's buttons, in the two off-the-website views: Post on website for
+    an item off the site only for want of its tick, and Keep off website for
+    every item. Placed twice, under the name for narrow screens and in the last column for
     wide ones; CSS shows one (base.html). -#}
 {% macro row_button(row, product) %}
 {%- if website_reasons_shown and row.can_put_on_website %}
 <form class="inline" action="{{ url_for('put_on_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
   {{ form_token() }}
   <button type="submit">Post on website</button>
+</form>
+{%- endif %}
+{%- if website_reasons_shown %}
+<form class="inline" action="{{ url_for('keep_off_website_submit', product_id=product.id).include_query_params(back=back_query) }}" method="post">
+  {{ form_token() }}
+  <button type="submit">Keep off website</button>
 </form>
 {%- endif %}
 {%- endmacro %}
@@ -54,7 +61,8 @@
   <p>Not on website lists the listed items the website does not show, and
     why; On Instagram, not website lists those of them on Instagram. An item
     is on the website once Post on website is selected and it is listed, in
-    stock and photographed.</p>
+    stock and photographed. Keep off website takes an item off both lists for
+    good, for one sold elsewhere only; untick it on the item's page to undo.</p>
   <p>Waiting counts the days since an item was listed. An item not listed
     yet is not waiting, so it shows nothing there.</p>
 </details>
@@ -75,6 +83,9 @@
 {% endif %}
 {% if put_on_website %}
 <p class="notice" role="status">{{ put_on_website.name }} is set to post on the website.{% if syncs %} It goes live within about 30 seconds.{% endif %}</p>
+{% endif %}
+{% if kept_off_website %}
+<p class="notice" role="status">{{ kept_off_website.name }} is kept off the website. Untick Keep off website on its page to undo.</p>
 {% endif %}
 {% if saved %}
 <p class="notice" role="status">Saved {{ saved.name }}.</p>
@@ -141,7 +152,7 @@
     <tr id="item-{{ product.id }}">
       <td class="num">{{ product.id }}</td>
       <td><a class="row-link" href="{{ url_for('edit_product_page', product_id=product.id).include_query_params(back=back_query) }}">{{ product.name }}</a>{% if row.figures.not_worth_listing %} <strong class="flag">Not worth listing</strong>{% endif %}{% if row.waiting.not_selling %} <strong class="flag">Not selling</strong>{% endif %}
-        {%- if website_reasons_shown and row.can_put_on_website %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
+        {%- if website_reasons_shown %}<div class="row-buttons narrow-only">{{ row_button(row, product) }}</div>{% endif %}</td>
       <td>{{ product.category }}</td>
       <td class="nowrap">{{ product.condition or "Not set" }}</td>
       <td><span class="tag stage-{{ stage_slugs[row.stage] }}">{{ row.stage }}</span>{% if row.out_of_stock and row.out_of_stock not in ("Sold out", "Returned") %} <small>{{ row.out_of_stock }}</small>{% endif %}</td>

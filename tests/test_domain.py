@@ -593,6 +593,7 @@ def test_create_product_stores_every_field_and_returns_the_id(db):
         "photos_required": True,
         "price_reviewed_on": None,
         "partner_cut_reviewed_on": None,
+        "keep_off_website": False,
         "version": 1,
     }
 
@@ -809,6 +810,7 @@ def test_update_product_replaces_every_field(db):
         # 17 December 2026): their dates stay as stored and no save writes
         # them, not even a new price and a new cut on a listed item.
         "price_reviewed_on": None, "partner_cut_reviewed_on": None,
+        "keep_off_website": False,
         "version": 2,
     }
 

@@ -784,7 +784,21 @@ def put_on_website(connection, product_id):
     photographed. Returns False for an id that does not exist."""
     with connection.transaction():
         return connection.execute(
-            "UPDATE products SET on_website = true, version = version + 1 "
+            "UPDATE products SET on_website = true, "
+            "keep_off_website = false, version = version + 1 "
+            "WHERE id = %s", (product_id,)).rowcount == 1
+
+
+def keep_off_website(connection, product_id):
+    """Mark one item as kept off the website on purpose, such as one sold on
+    Facebook only (Pierre, 17 December 2026), from the Items page's
+    off-the-website views, which it then leaves. Unticks Post on website too,
+    so a photo added later cannot put it on the site. A save like any other:
+    it raises the version. Returns False for an id that does not exist."""
+    with connection.transaction():
+        return connection.execute(
+            "UPDATE products SET keep_off_website = true, "
+            "on_website = false, version = version + 1 "
             "WHERE id = %s", (product_id,)).rowcount == 1
 
 
@@ -1074,7 +1088,8 @@ def items(connection, **asked):
     The two off-the-website channels show Listed items only (Pierre, 8
     December 2026): an item not yet listed, sold or returned is not one that
     should be on the website. not-website is every such item off the
-    website, instagram-not-website those of them on Instagram.
+    website, instagram-not-website those of them on Instagram. Neither shows
+    an item kept off the website on purpose (keep_off_website).
 
     Sorted newest first (highest ID), or by waiting (longest_waiting_first)
     or price (highest listed price first, none
@@ -1127,8 +1142,11 @@ def items(connection, **asked):
 
     stages = {stage: sum(1 for row in rows if row["stage"] == stage)
               for stage in STAGES}
+    # An item kept off the website on purpose (keep_off_website) is in
+    # neither off-the-website view (Pierre, 17 December 2026).
     def off_the_website(row):
-        return row["stage"] == "Listed" and bool(row["website_reasons"])
+        return (row["stage"] == "Listed" and bool(row["website_reasons"])
+                and not row["product"]["keep_off_website"])
 
     chips = {
         "needs-photos": stages["Needs photos"],
@@ -1931,7 +1949,8 @@ def create_product(connection, category, name, quantity_received,
                    retail_discontinued, retail_price_cents, listed_price_cents,
                    condition, notes, partner_share_mode, partner_share_percent,
                    partner_share_amount_cents, marketplace_price_cents=None,
-                   details="", on_instagram=False, on_website=False):
+                   details="", on_instagram=False, on_website=False,
+                   keep_off_website=False):
     """Store one new product and return the id the database gave it.
 
     The whole of adding a product with none of the asking. add is the same
@@ -1943,7 +1962,10 @@ def create_product(connection, category, name, quantity_received,
     deliberate, as in create_sale: a caller that is not a prompt has guaranteed
     nothing. Text is stripped here too, so a caller that forgets cannot store
     leading or trailing spaces.
+
+    Post on website wins over keep_off_website, as in update_product.
     """
+    keep_off_website = bool(keep_off_website) and not on_website
     problems = {
         **_listed_problems(connection, category, condition),
         **_marketplace_problem(marketplace_price_cents),
@@ -1968,9 +1990,9 @@ def create_product(connection, category, name, quantity_received,
             "listed_price_cents, retail_discontinued, partner_share_mode, "
             "partner_share_percent, partner_share_amount_cents, "
             "condition, notes, marketplace_price_cents, details, "
-            "on_instagram, on_website) "
+            "on_instagram, on_website, keep_off_website) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-            "%s) "
+            "%s, %s) "
             "RETURNING id",
             (category.strip(), name.strip(), quantity_received,
              retail_price_cents, listed_price_cents,
@@ -1978,7 +2000,8 @@ def create_product(connection, category, name, quantity_received,
              partner_share_mode, partner_share_percent,
              partner_share_amount_cents, _optional_text(condition),
              (notes or "").strip(), marketplace_price_cents,
-             (details or "").strip(), bool(on_instagram), bool(on_website))
+             (details or "").strip(), bool(on_instagram), bool(on_website),
+             keep_off_website)
         ).fetchone()["id"]
 
 
@@ -2061,7 +2084,8 @@ def update_product(connection, product_id, category, name, quantity_received,
                    condition, notes, partner_share_mode, partner_share_percent,
                    partner_share_amount_cents, marketplace_price_cents=_KEEP,
                    details=_KEEP, on_instagram=_KEEP, on_website=_KEEP,
-                   listed=_KEEP, expected_version=None):
+                   listed=_KEEP, keep_off_website=_KEEP,
+                   expected_version=None):
     """Replace every field of one product with the values given.
 
     The whole of editing a product with none of the asking. edit is the same
@@ -2088,10 +2112,15 @@ def update_product(connection, product_id, category, name, quantity_received,
     version, and the save raises ChangedMeanwhile instead. The version is
     compared in the UPDATE itself, so no save can slip in between a check
     and the write.
+
+    keep_off_website marks an item kept off the website on purpose (Pierre,
+    17 December 2026). Post on website wins: a save with it ticked clears
+    keep_off_website, so an item is never both.
     """
     current = connection.execute(
         "SELECT category, condition, marketplace_price_cents, details, "
-        "on_instagram, on_website, listed, photos_required "
+        "on_instagram, on_website, listed, photos_required, "
+        "keep_off_website "
         "FROM products WHERE id = %s",
         (product_id,)
     ).fetchone()
@@ -2106,6 +2135,10 @@ def update_product(connection, product_id, category, name, quantity_received,
             on_website = current["on_website"]
         if listed is _KEEP:
             listed = current["listed"]
+        if keep_off_website is _KEEP:
+            keep_off_website = current["keep_off_website"]
+    keep_off_website = (keep_off_website is not _KEEP
+                        and bool(keep_off_website) and not on_website)
     problems = {
         **_intake_floor_problem(connection, product_id, quantity_received),
         **_listed_tick_problem(connection, product_id, current, listed, {
@@ -2140,7 +2173,7 @@ def update_product(connection, product_id, category, name, quantity_received,
             "partner_share_percent = %s, partner_share_amount_cents = %s, "
             "condition = %s, notes = %s, "
             "marketplace_price_cents = %s, details = %s, on_instagram = %s, "
-            "on_website = %s, "
+            "on_website = %s, keep_off_website = %s, "
             # Dated the day Listed is ticked and emptied when it is unticked,
             # so a listing taken down and posted again counts afresh; a
             # product listed before the workflow keeps its unknown date. The
@@ -2157,6 +2190,7 @@ def update_product(connection, product_id, category, name, quantity_received,
              partner_share_amount_cents, _optional_text(condition),
              (notes or "").strip(), marketplace_price_cents,
              (details or "").strip(), bool(on_instagram), bool(on_website),
+             keep_off_website,
              bool(listed),
              bool(listed), bool(listed),
              product_id, expected_version, expected_version)
@@ -2172,6 +2206,7 @@ PRODUCT_FORM_FIELDS = (
     "retail_price", "listed_price", "condition", "notes",
     "partner_share_mode", "partner_share_percent", "partner_share_amount",
     "marketplace_price", "details", "on_instagram", "on_website", "listed",
+    "keep_off_website",
 )
 
 MONEY_TEXT_PROBLEM = "Please enter an amount in dollars, for example 12.50."
@@ -2231,6 +2266,10 @@ def read_product_text(fields):
 
     if text["listed"] not in ("", "yes"):
         problems["listed"] = "Listed is either ticked or not."
+
+    if text["keep_off_website"] not in ("", "yes"):
+        problems["keep_off_website"] = (
+            "Keep off website is either ticked or not.")
     # Blank until researched, as are the condition and the Marketplace price;
     # blank until listed, the listed price.
     retail_price_cents = (0 if retail_discontinued
@@ -2267,6 +2306,7 @@ def read_product_text(fields):
         "on_instagram": text["on_instagram"] == "yes",
         "on_website": text["on_website"] == "yes",
         "listed": text["listed"] == "yes",
+        "keep_off_website": text["keep_off_website"] == "yes",
         "partner_share_mode": mode,
         "partner_share_percent": percent,
         "partner_share_amount_cents": amount_cents,
@@ -2319,7 +2359,8 @@ def create_product_from_text(connection, fields):
         rule_values = {key: value for key, value in values.items()
                        if key not in ("notes", "details",
                                       "marketplace_price_cents",
-                                      "on_instagram", "on_website")}
+                                      "on_instagram", "on_website",
+                                      "keep_off_website")}
         raise ProductError({
             **_every_product_problem(**rule_values),
             **_marketplace_problem(values["marketplace_price_cents"]),
@@ -2360,6 +2401,7 @@ def product_form_text(product):
         "on_instagram": "yes" if product["on_instagram"] else "",
         "on_website": "yes" if product["on_website"] else "",
         "listed": "yes" if product["listed"] else "",
+        "keep_off_website": "yes" if product["keep_off_website"] else "",
         "partner_share_mode": product["partner_share_mode"],
         "partner_share_percent": "" if percent is None else str(percent),
         "partner_share_amount": "" if amount is None else format_cents(
@@ -2392,7 +2434,7 @@ def update_product_from_text(connection, product_id, fields):
                        if key not in ("notes", "details",
                                       "marketplace_price_cents",
                                       "on_instagram", "on_website",
-                                      "listed")}
+                                      "listed", "keep_off_website")}
         raise ProductError({
             **_intake_floor_problem(connection, product_id,
                                     values["quantity_received"]),

@@ -129,6 +129,7 @@ One row per product.
 | `photos_required`           | boolean | whether it needs a photo before it is ready to list; false for every product from before 0004 |
 | `price_reviewed_on`         | date    | when its price was last reviewed on the former Price drops list; kept as stored, written by nothing since that list was removed on 17 December 2026 |
 | `partner_cut_reviewed_on`   | date    | when its partner cut was reviewed on the former Partner share review list; kept as stored, written by nothing since that list was removed on 17 December 2026 |
+| `keep_off_website`          | boolean | kept off the website on purpose, such as an item sold on Facebook only; never true with `on_website` (a CHECK holds it); false for every product until set |
 | `version`                   | integer | raised by every save; a save made from an older version is refused |
 
 **ID allocation.** Every table's id comes from a sequence, which never hands out
