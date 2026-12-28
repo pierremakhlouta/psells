@@ -223,7 +223,8 @@ def test_the_analytics_job_is_a_template_with_no_personal_paths():
 def run_refresh(tmp_path, real_stack=True, db_health="healthy", etl_ok=True,
                 earlier_log=""):
     """refresh-analytics.sh in a copy of the project; returns (exit code, the
-    docker calls it made, its log)."""
+    docker calls it made, its log). db_health is what each docker inspect
+    answers in turn, separated by spaces; the last one repeats."""
     project = tmp_path / "psells"
     project.mkdir(parents=True, exist_ok=True)
     shutil.copy(REFRESH_SCRIPT, project / "refresh-analytics.sh")
@@ -239,7 +240,12 @@ def run_refresh(tmp_path, real_stack=True, db_health="healthy", etl_ok=True,
     stand_in(bin_dir / "docker", f'''echo "$*" >> "{calls}"
 case "$*" in
   info*) exit 0 ;;
-  inspect*) echo {db_health} ;;
+  inspect*)
+    n=$(grep -c "^inspect " "{calls}")
+    set -- {db_health}
+    [ "$n" -le "$#" ] || n=$#
+    shift $((n - 1))
+    echo "$1" ;;
   *" run --rm --no-deps etl"*)
     {"echo 'Warehouse rebuilt: 3 products, 2 sales, 0 returns, 1 payments, 9 days.'; exit 0" if etl_ok else "echo 'The warehouse does not add up to psells figures, so it was not changed: total_sold' >&2; exit 1"} ;;
 esac
@@ -292,9 +298,22 @@ def test_the_refresh_waits_for_a_healthy_database_and_never_starts_it(tmp_path):
     code, calls, log = run_refresh(tmp_path, db_health="starting")
 
     assert code == 1
-    assert sum(c.startswith("inspect ") for c in calls) == 121
+    assert sum(c.startswith("inspect ") for c in calls) == 120
     assert not [c for c in calls if c.startswith("compose ")]
     assert "FAILED: the business database was not healthy within ten minutes" in log
+
+
+def test_the_refresh_waits_past_a_healthy_left_from_before_a_restart(tmp_path):
+    """After a restart Docker can still say healthy from before the shutdown,
+    then starting. The refresh gave up on that at once, saying it had waited
+    ten minutes (27 and 28 December 2026)."""
+    code, calls, log = run_refresh(
+        tmp_path, db_health="healthy starting starting healthy")
+
+    assert code == 0, log
+    # The stale answer, two of starting, then healthy twice in a row.
+    assert sum(c.startswith("inspect ") for c in calls) == 5
+    assert "FAILED" not in log
 
 
 def test_the_refresh_refuses_outside_the_real_stacks_folder(tmp_path):

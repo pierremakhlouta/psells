@@ -66,13 +66,20 @@ done
 docker info > /dev/null 2>&1 || fail "Docker Desktop did not start within twenty minutes"
 
 # The database is start-stack.sh's to start; this waits up to ten minutes for
-# it to be healthy and otherwise leaves this hour out.
+# it to be healthy and otherwise leaves this hour out. Healthy twice in a row,
+# five seconds apart: just after a restart Docker can still say healthy from
+# before the shutdown, then starting, and one answer was taken for the truth.
+healthy=0
 for _ in $(seq 1 120); do
-    [ "$(docker inspect --format '{{.State.Health.Status}}' psells-db-1 2> /dev/null)" = healthy ] && break
+    if [ "$(docker inspect --format '{{.State.Health.Status}}' psells-db-1 2> /dev/null)" = healthy ]; then
+        healthy=$((healthy + 1))
+    else
+        healthy=0
+    fi
+    [ "$healthy" -lt 2 ] || break
     sleep 5
 done
-[ "$(docker inspect --format '{{.State.Health.Status}}' psells-db-1 2> /dev/null)" = healthy ] ||
-    fail "the business database was not healthy within ten minutes"
+[ "$healthy" -ge 2 ] || fail "the business database was not healthy within ten minutes"
 
 compose up -d --wait warehouse > /dev/null 2>&1 || fail "the warehouse did not come up healthy"
 
