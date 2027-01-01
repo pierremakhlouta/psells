@@ -13,4 +13,4 @@ numpy==2.5.5
 # The same driver and version as requirements.txt, which psells.connect needs;
 # a test holds the two equal. It also loads the warehouse, with COPY, so pandas
 # needs no SQLAlchemy.
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.11
