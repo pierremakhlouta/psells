@@ -12,7 +12,7 @@
 # exact version and to the digest of its contents, so every build starts from
 # the same bytes and a republished tag cannot change them. Dependabot proposes
 # the next one, and image.yml scans it before it is merged.
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # No .pyc files written inside the image, and log lines reach `docker logs` as
 # they are printed rather than when a buffer fills.
